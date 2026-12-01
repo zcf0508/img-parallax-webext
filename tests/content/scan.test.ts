@@ -62,6 +62,54 @@ describe('collectImageCandidates', () => {
     expect(collectImageCandidates(document, makeSettings())).toEqual([])
   })
 
+  it('uses a visible background layer when the semantic img has not loaded', () => {
+    const photo = document.createElement('div')
+    const background = document.createElement('div')
+    const backgroundUrl = 'https://pbs.twimg.com/media/example?format=png&name=900x900'
+    background.style.backgroundImage = `url("${backgroundUrl}")`
+    const rect = makeRect({ left: 180, top: 445, width: 412, height: 350 })
+    vi.spyOn(background, 'getBoundingClientRect').mockReturnValue(rect as DOMRect)
+    photo.append(background)
+    document.body.append(photo)
+
+    const img = addImage({
+      parent: photo,
+      style: 'opacity:0',
+      naturalWidth: 0,
+      naturalHeight: 0,
+      rect,
+    })
+
+    const candidates = collectImageCandidates(document, makeSettings())
+    expect(candidates).toHaveLength(1)
+    expect(candidates[0]).toMatchObject({
+      element: img,
+      rectSource: background,
+      src: backgroundUrl,
+      naturalWidth: 412,
+      naturalHeight: 350,
+      rect,
+    })
+  })
+
+  it('ignores a background layer much larger than the image', () => {
+    const container = document.createElement('div')
+    container.style.backgroundImage = 'url("https://example.com/texture.png")'
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue(
+      makeRect({ left: 0, top: 0, width: 1200, height: 900 }) as DOMRect,
+    )
+    document.body.append(container)
+
+    addImage({
+      parent: container,
+      naturalWidth: 0,
+      naturalHeight: 0,
+      rect: makeRect({ left: 100, top: 100, width: 400, height: 300 }),
+    })
+
+    expect(collectImageCandidates(document, makeSettings())).toEqual([])
+  })
+
   it('skips images fully clipped by an overflow-hidden carousel', () => {
     const carousel = document.createElement('div')
     carousel.style.overflow = 'hidden'

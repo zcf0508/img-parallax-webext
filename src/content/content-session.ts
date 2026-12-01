@@ -4,7 +4,7 @@ import type { ActivationState, ExtensionSettings, ImageCandidate, OverlayItem, O
 import { formatActivationError } from '../core/errors'
 import { placeButton } from '../core/overlay-layout'
 import { effectSettingsEqual } from '../core/settings'
-import { readImageRect } from './scan'
+import { readElementRect } from './scan'
 
 export class ActivationCancelledError extends Error {
   constructor() {
@@ -40,28 +40,39 @@ export function toOverlayItems(
   candidates: readonly ImageCandidate[],
   activation: ActivationState,
   viewport: Viewport,
+  hoveredId: string | null = null,
 ): OverlayItem[] {
   return candidates.map((candidate) => {
     const isActive = activation.activeId === candidate.id
     const state: OverlayState = isActive ? activation.status : 'idle'
+    const placement = placeButton(candidate.rect, viewport)
+    // The modal owns all interaction while it is open. Rendering any image
+    // button above it would both look stray and steal clicks from the modal.
+    const modalOpen = activation.status === 'active'
     return {
       id: candidate.id,
       rect: candidate.rect,
       state,
       message: isActive ? activation.message : null,
-      button: placeButton(candidate.rect, viewport),
+      button: {
+        ...placement,
+        visible: placement.visible
+          && !modalOpen
+          && (isActive || hoveredId === candidate.id),
+      },
     }
   })
 }
 
 function candidateKey(candidate: ImageCandidate): string {
-  return `${candidate.src}|${candidate.naturalWidth}x${candidate.naturalHeight}`
+  return candidate.src
 }
 
 export class ContentSession {
   readonly #deps: ContentSessionDeps
   #candidates = new Map<string, ImageCandidate>()
   #activation: ActivationState = INITIAL_ACTIVATION
+  #hoveredId: string | null = null
   #settings: ExtensionSettings
   #destroyed = false
 
@@ -86,6 +97,8 @@ export class ContentSession {
         this.#deactivate(activeId)
     }
     this.#candidates = next
+    if (this.#hoveredId !== null && !next.has(this.#hoveredId))
+      this.#hoveredId = null
     if (!this.#settings.enabled && this.#candidates.size > 0) {
       this.#candidates = new Map()
       this.#deactivate()
@@ -153,7 +166,7 @@ export class ContentSession {
     let changed = false
     const next = new Map<string, ImageCandidate>()
     for (const [id, candidate] of this.#candidates) {
-      const rect = readImageRect(candidate.element)
+      const rect = readElementRect(candidate.rectSource ?? candidate.element)
       if (
         rect.left !== candidate.rect.left
         || rect.top !== candidate.rect.top
@@ -179,7 +192,14 @@ export class ContentSession {
   }
 
   pointer(clientX: number, clientY: number): void {
-    if (this.#destroyed || this.#activation.status !== 'active')
+    if (this.#destroyed)
+      return
+    const hovered = this.#candidateAt(clientX, clientY)
+    if (hovered !== this.#hoveredId) {
+      this.#hoveredId = hovered
+      this.render()
+    }
+    if (this.#activation.status !== 'active')
       return
     const activeId = this.#activation.activeId
     if (activeId === null)
@@ -190,9 +210,30 @@ export class ContentSession {
   }
 
   releasePointer(): void {
-    if (this.#destroyed || this.#activation.status !== 'active')
+    if (this.#destroyed)
+      return
+    if (this.#hoveredId !== null) {
+      this.#hoveredId = null
+      this.render()
+    }
+    if (this.#activation.status !== 'active')
       return
     this.#deps.activator.releasePointer()
+  }
+
+  #candidateAt(clientX: number, clientY: number): string | null {
+    for (const [id, candidate] of this.#candidates) {
+      const { rect } = candidate
+      if (
+        clientX >= rect.left
+        && clientX <= rect.right
+        && clientY >= rect.top
+        && clientY <= rect.bottom
+      ) {
+        return id
+      }
+    }
+    return null
   }
 
   handleRuntimeError(message: string): void {
@@ -200,6 +241,21 @@ export class ContentSession {
       return
     this.#deactivate()
     this.#deps.notify(message)
+  }
+
+  /**
+   * The activator closed its own modal (close button, backdrop, Escape). Do not
+   * call activator.hide() here: the modal is already gone, and a nested hide
+   * would reject the activation twice.
+   */
+  dismissed(): void {
+    if (this.#destroyed)
+      return
+    const { status, activeId } = this.#activation
+    if (activeId === null || (status !== 'loading' && status !== 'active'))
+      return
+    this.#hoveredId = null
+    this.#dispatch({ type: 'cancel', id: activeId })
   }
 
   destroy(): void {
@@ -257,6 +313,7 @@ export class ContentSession {
       Array.from(this.#candidates.values()),
       this.#activation,
       this.#deps.getViewport(),
+      this.#hoveredId,
     ))
   }
 }

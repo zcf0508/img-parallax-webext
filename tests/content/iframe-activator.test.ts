@@ -13,11 +13,39 @@ interface FakeWindow {
   readonly marker: 'iframe-window'
 }
 
+function getHost(): HTMLElement {
+  const host = document.querySelector<HTMLElement>('[data-img-parallax-modal]')
+  if (!host)
+    throw new Error('modal host not found')
+  return host
+}
+
 function getIframe(): HTMLIFrameElement {
-  const iframe = document.querySelector('iframe')
+  const iframe = getHost().shadowRoot?.querySelector<HTMLIFrameElement>('iframe')
   if (!iframe)
     throw new Error('iframe not found')
   return iframe
+}
+
+function getCard(): HTMLElement {
+  const card = getHost().shadowRoot?.querySelector<HTMLElement>('.card')
+  if (!card)
+    throw new Error('modal card not found')
+  return card
+}
+
+function getCloseButton(): HTMLButtonElement {
+  const button = getHost().shadowRoot?.querySelector<HTMLButtonElement>('.close')
+  if (!button)
+    throw new Error('close button not found')
+  return button
+}
+
+function getBackdrop(): HTMLElement {
+  const backdrop = getHost().shadowRoot?.querySelector<HTMLElement>('.modal')
+  if (!backdrop)
+    throw new Error('modal backdrop not found')
+  return backdrop
 }
 
 function attachWindow(iframe: HTMLIFrameElement): FakeWindow {
@@ -75,22 +103,19 @@ describe('createIframeActivator', () => {
     vi.useRealTimers()
   })
 
-  it('creates a fixed iframe, sends init over runtime messaging and hides the original on ready', async () => {
+  it('creates a hidden modal, sends init and shows it on ready without hiding the page image', async () => {
     const source = deferred<string>()
     const candidate = makeCandidate()
-    vi.spyOn(candidate.element, 'getBoundingClientRect').mockReturnValue(makeRect({ left: 20, top: 30 }) as DOMRect)
     const local = makeActivator({ resolveImageUrl: () => source.promise })
     activator = local
 
     const shown = local.show(candidate, makeSettings())
     const iframe = getIframe()
+    const host = getHost()
     const fakeWindow = attachWindow(iframe)
     expect(iframe.src).toContain('#instance=test-instance')
-    expect(iframe.style.position).toBe('fixed')
+    expect(host.style.display).toBe('none')
     expect(iframe.style.display).toBe('block')
-    expect(iframe.style.pointerEvents).toBe('none')
-    expect(iframe.style.left).toBe('20px')
-    expect(iframe.style.top).toBe('30px')
 
     sendMessage(fakeWindow, { type: 'parallax:hello' })
     source.resolve('https://example.com/photo.jpg')
@@ -110,11 +135,13 @@ describe('createIframeActivator', () => {
 
     sendMessage(fakeWindow, { type: 'parallax:ready', activationId: command.activationId })
     await shown
-    expect(candidate.element.style.opacity).toBe('0')
-    expect(candidate.element.getAttribute('data-img-parallax-active')).toBe('true')
+    expect(host.style.display).toBe('block')
+    expect(parseInt(getCard().style.width, 10)).toBeGreaterThan(0)
+    expect(parseInt(getCard().style.height, 10)).toBeGreaterThan(0)
+    expect(candidate.element.style.opacity).toBe('')
   })
 
-  it('restores the original image and disposes the activation when hidden', async () => {
+  it('closes the modal and disposes the activation', async () => {
     const candidate = makeCandidate()
     candidate.element.style.opacity = '0.8'
     const local = makeActivator({ resolveImageUrl: async () => 'https://example.com/photo.jpg' })
@@ -131,8 +158,82 @@ describe('createIframeActivator', () => {
     local.hide()
 
     expect(candidate.element.style.opacity).toBe('0.8')
-    expect(candidate.element.hasAttribute('data-img-parallax-active')).toBe(false)
+    expect(getHost().style.display).toBe('none')
     expect(getIframe().style.display).toBe('none')
+    expect(disposeCommand(sent)?.command).toMatchObject({
+      type: 'parallax:dispose',
+      activationId: command.activationId,
+    })
+  })
+
+  it('closes the modal from its close button', async () => {
+    const candidate = makeCandidate()
+    const onDismiss = vi.fn()
+    const local = makeActivator({ resolveImageUrl: async () => 'https://example.com/photo.jpg', onDismiss })
+    activator = local
+    const shown = local.show(candidate, makeSettings())
+    const fakeWindow = attachWindow(getIframe())
+    sendMessage(fakeWindow, { type: 'parallax:hello' })
+    await Promise.resolve()
+    await Promise.resolve()
+    const command = initCommand(sent)
+    sendMessage(fakeWindow, { type: 'parallax:ready', activationId: command.activationId })
+    await shown
+
+    getCloseButton().click()
+
+    expect(getHost().style.display).toBe('none')
+    expect(onDismiss).toHaveBeenCalledTimes(1)
+    expect(disposeCommand(sent)?.command).toMatchObject({
+      type: 'parallax:dispose',
+      activationId: command.activationId,
+    })
+  })
+
+  it('closes the modal with Escape', async () => {
+    const candidate = makeCandidate()
+    const onDismiss = vi.fn()
+    const local = makeActivator({ resolveImageUrl: async () => 'https://example.com/photo.jpg', onDismiss })
+    activator = local
+    const shown = local.show(candidate, makeSettings())
+    const fakeWindow = attachWindow(getIframe())
+    sendMessage(fakeWindow, { type: 'parallax:hello' })
+    await Promise.resolve()
+    await Promise.resolve()
+    const command = initCommand(sent)
+    sendMessage(fakeWindow, { type: 'parallax:ready', activationId: command.activationId })
+    await shown
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+
+    expect(getHost().style.display).toBe('none')
+    expect(onDismiss).toHaveBeenCalledTimes(1)
+    expect(disposeCommand(sent)?.command).toMatchObject({
+      type: 'parallax:dispose',
+      activationId: command.activationId,
+    })
+  })
+
+  it('closes the modal when the backdrop is clicked but not the card', async () => {
+    const candidate = makeCandidate()
+    const onDismiss = vi.fn()
+    const local = makeActivator({ resolveImageUrl: async () => 'https://example.com/photo.jpg', onDismiss })
+    activator = local
+    const shown = local.show(candidate, makeSettings())
+    const fakeWindow = attachWindow(getIframe())
+    sendMessage(fakeWindow, { type: 'parallax:hello' })
+    await Promise.resolve()
+    await Promise.resolve()
+    const command = initCommand(sent)
+    sendMessage(fakeWindow, { type: 'parallax:ready', activationId: command.activationId })
+    await shown
+
+    getCard().click()
+    expect(getHost().style.display).toBe('block')
+
+    getBackdrop().click()
+    expect(getHost().style.display).toBe('none')
+    expect(onDismiss).toHaveBeenCalledTimes(1)
     expect(disposeCommand(sent)?.command).toMatchObject({
       type: 'parallax:dispose',
       activationId: command.activationId,
@@ -160,7 +261,31 @@ describe('createIframeActivator', () => {
     })
   })
 
-  it('rejects and restores the original when the runtime reports an error', async () => {
+  it('notifies the session when Escape dismisses a pending activation', async () => {
+    const source = deferred<string>()
+    const candidate = makeCandidate()
+    const onDismiss = vi.fn()
+    const local = makeActivator({ resolveImageUrl: () => source.promise, onDismiss })
+    activator = local
+    const shown = local.show(candidate, makeSettings())
+    const fakeWindow = attachWindow(getIframe())
+    sendMessage(fakeWindow, { type: 'parallax:hello' })
+    source.resolve('https://example.com/photo.jpg')
+    await Promise.resolve()
+    await Promise.resolve()
+    const command = initCommand(sent)
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+
+    await expect(shown).rejects.toBeInstanceOf(ActivationCancelledError)
+    expect(onDismiss).toHaveBeenCalledTimes(1)
+    expect(disposeCommand(sent)?.command).toMatchObject({
+      type: 'parallax:dispose',
+      activationId: command.activationId,
+    })
+  })
+
+  it('rejects and closes the modal when the runtime reports an error', async () => {
     const candidate = makeCandidate()
     const local = makeActivator({ resolveImageUrl: async () => 'https://example.com/photo.jpg' })
     activator = local
@@ -173,8 +298,9 @@ describe('createIframeActivator', () => {
     sendMessage(fakeWindow, { type: 'parallax:error', activationId: command.activationId, message: 'boom' })
 
     await expect(shown).rejects.toThrow('boom')
-    expect(candidate.element.style.opacity).toBe('')
+    expect(getHost().style.display).toBe('none')
     expect(getIframe().style.display).toBe('none')
+    expect(candidate.element.style.opacity).toBe('')
   })
 
   it('cancels a pending show if hidden while the page image is being resolved', async () => {
@@ -219,9 +345,8 @@ describe('createIframeActivator', () => {
     await expect(shown).rejects.toThrow('无法加载视差运行时页面')
   })
 
-  it('forwards normalized pointer coordinates and avoids duplicate releases', async () => {
+  it('forwards pointer coordinates relative to the modal and avoids duplicate releases', async () => {
     const candidate = makeCandidate()
-    vi.spyOn(candidate.element, 'getBoundingClientRect').mockReturnValue(makeRect({ left: 20, top: 30 }) as DOMRect)
     const local = makeActivator({ resolveImageUrl: async () => 'https://example.com/photo.jpg' })
     activator = local
     const shown = local.show(candidate, makeSettings())
@@ -233,6 +358,9 @@ describe('createIframeActivator', () => {
     sendMessage(fakeWindow, { type: 'parallax:ready', activationId: command.activationId })
     await shown
 
+    vi.spyOn(getIframe(), 'getBoundingClientRect').mockReturnValue(
+      makeRect({ left: 20, top: 30, width: 800, height: 600 }) as DOMRect,
+    )
     local.pointer(candidate, 220, 180)
     local.pointer(candidate, 0, 0)
     local.releasePointer()
@@ -242,14 +370,13 @@ describe('createIframeActivator', () => {
       .map(item => item.command)
       .filter(item => item.type === 'parallax:pointer')
     expect(pointers).toEqual([
-      { type: 'parallax:pointer', activationId: command.activationId, x: 0, y: 0 },
+      { type: 'parallax:pointer', activationId: command.activationId, x: -0.5, y: -0.5 },
       { type: 'parallax:pointer', activationId: command.activationId, x: null, y: 0 },
     ])
   })
 
-  it('updates the iframe rectangle when the page scrolls', async () => {
+  it('sizes the modal from the image aspect ratio and keeps it while active', async () => {
     const candidate = makeCandidate()
-    const rect = vi.spyOn(candidate.element, 'getBoundingClientRect').mockReturnValue(makeRect({ left: 20, top: 30 }) as DOMRect)
     const local = makeActivator({ resolveImageUrl: async () => 'https://example.com/photo.jpg' })
     activator = local
     const shown = local.show(candidate, makeSettings())
@@ -261,10 +388,19 @@ describe('createIframeActivator', () => {
     sendMessage(fakeWindow, { type: 'parallax:ready', activationId: command.activationId })
     await shown
 
-    rect.mockReturnValue(makeRect({ left: 50, top: 80 }) as DOMRect)
+    const card = getCard()
+    const aspect = candidate.naturalWidth / candidate.naturalHeight
+    let expectedWidth = Math.min(window.innerWidth * 0.92, 1100)
+    let expectedHeight = expectedWidth / aspect
+    if (expectedHeight > window.innerHeight * 0.86) {
+      expectedHeight = window.innerHeight * 0.86
+      expectedWidth = expectedHeight * aspect
+    }
+    expect(card.style.width).toBe(`${Math.max(1, Math.round(expectedWidth))}px`)
+    expect(card.style.height).toBe(`${Math.max(1, Math.round(expectedHeight))}px`)
+
     local.layout(candidate)
-    expect(getIframe().style.left).toBe('50px')
-    expect(getIframe().style.top).toBe('80px')
+    expect(card.style.width).toBe(`${Math.max(1, Math.round(expectedWidth))}px`)
   })
 
   it('reports runtime errors that happen after ready and hides', async () => {
@@ -286,6 +422,7 @@ describe('createIframeActivator', () => {
 
     sendMessage(fakeWindow, { type: 'parallax:error', activationId: command.activationId, message: 'lost' })
     expect(onRuntimeError).toHaveBeenCalledWith('lost')
+    expect(getHost().style.display).toBe('none')
     expect(getIframe().style.display).toBe('none')
     expect(candidate.element.style.opacity).toBe('')
   })

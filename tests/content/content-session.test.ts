@@ -74,7 +74,7 @@ describe('ContentSession', () => {
     harness = setup()
   })
 
-  it('renders an idle button for every eligible candidate', () => {
+  it('keeps idle buttons hidden until the image is hovered', () => {
     harness.session.setCandidates([first, second])
     expect(harness.overlay.lastItems).toHaveLength(2)
     expect(harness.overlay.lastItems[0]).toMatchObject({
@@ -82,7 +82,26 @@ describe('ContentSession', () => {
       state: 'idle',
       message: null,
     })
+    expect(harness.overlay.lastItems[0]?.button.visible).toBe(false)
+
+    harness.session.pointer(120, 120)
     expect(harness.overlay.lastItems[0]?.button.visible).toBe(true)
+
+    harness.session.pointer(10, 20)
+    expect(harness.overlay.lastItems[0]?.button.visible).toBe(false)
+  })
+
+  it('keeps loading visible but hides the original button once the modal is active', async () => {
+    harness.session.setCandidates([first])
+    harness.session.toggle('image-1')
+
+    expect(harness.overlay.lastItems[0]?.state).toBe('loading')
+    expect(harness.overlay.lastItems[0]?.button.visible).toBe(true)
+
+    harness.activator.shows[0]?.resolve()
+    await flushPromises()
+    expect(harness.overlay.lastItems[0]?.state).toBe('active')
+    expect(harness.overlay.lastItems[0]?.button.visible).toBe(false)
   })
 
   it('activates an image and exposes the loading and active states', async () => {
@@ -240,6 +259,23 @@ describe('ContentSession', () => {
     expect(harness.notify).toHaveBeenCalledWith('GPU context lost')
   })
 
+  it('clears the active state when the activator dismisses its own modal', async () => {
+    harness.session.setCandidates([first])
+    harness.session.toggle('image-1')
+    harness.activator.shows[0]?.resolve()
+    await flushPromises()
+    expect(harness.session.activation.status).toBe('active')
+
+    harness.session.dismissed()
+
+    expect(harness.session.activation.status).toBe('idle')
+    expect(harness.activator.hide).not.toHaveBeenCalled()
+    expect(harness.overlay.lastItems[0]?.button.visible).toBe(false)
+
+    harness.session.pointer(120, 120)
+    expect(harness.overlay.lastItems[0]?.button.visible).toBe(true)
+  })
+
   it('updates button positions without re-evaluating eligibility', async () => {
     harness.session.setCandidates([first])
     const element = first.element
@@ -249,5 +285,18 @@ describe('ContentSession', () => {
 
     expect(harness.overlay.lastItems[0]?.button.x).toBe(300 + 400 - 76 - 8)
     expect(harness.activator.layout).not.toHaveBeenCalled()
+  })
+
+  it('refreshes geometry from the background layer when the img itself is transparent', () => {
+    const background = document.createElement('div')
+    const candidate = makeCandidate({ rectSource: background })
+    harness.session.setCandidates([candidate])
+    vi.spyOn(background, 'getBoundingClientRect').mockReturnValue(
+      makeRect({ left: 300, top: 200 }) as DOMRect,
+    )
+
+    harness.session.refreshRects()
+
+    expect(harness.overlay.lastItems[0]?.button.x).toBe(300 + 400 - 76 - 8)
   })
 })

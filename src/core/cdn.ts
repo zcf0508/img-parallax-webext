@@ -1,4 +1,4 @@
-export const DEFAULT_CDN_BASE_URL = 'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.0/'
+export const DEFAULT_CDN_BASE_URL = 'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.1/'
 
 function isLocalHost(hostname: string): boolean {
   return hostname === 'localhost'

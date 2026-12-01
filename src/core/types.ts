@@ -39,6 +39,7 @@ export interface ActivationState {
 export interface ImageCandidate {
   readonly id: string
   readonly element: HTMLImageElement
+  readonly rectSource?: Element
   readonly src: string
   readonly alt: string
   readonly rect: Rect

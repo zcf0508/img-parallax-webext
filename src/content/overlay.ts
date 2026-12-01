@@ -67,6 +67,8 @@ const STYLE = /* css */ `
   }
   .icon {
     display: inline-flex;
+    align-items: center;
+    justify-content: center;
     width: 16px;
     height: 16px;
     flex: 0 0 16px;
@@ -75,8 +77,10 @@ const STYLE = /* css */ `
   .spinner {
     display: block;
     box-sizing: border-box;
+    flex: 0 0 16px;
     width: 16px;
     height: 16px;
+    aspect-ratio: 1;
     border: 2px solid rgba(255, 255, 255, 0.32);
     border-top-color: #f8fafc;
     border-radius: 50%;

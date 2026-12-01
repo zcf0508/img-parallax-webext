@@ -6,13 +6,13 @@
 
 ## 功能
 
-- 在符合条件的 `<img>` 上显示“视差”按钮，点击启用，再点“关闭”恢复。
-- 支持动态页面：MutationObserver、图片 load、滚动/缩放、SPA DOM 变化都会重新扫描。
+- 鼠标悬停在符合条件的 `<img>` 上时显示“视差”按钮；点击后打开独立的居中弹窗，关闭弹窗（右上角 ×、点击遮罩或 Escape）即可退出。
+- 支持动态页面：MutationObserver、图片 load、滚动/缩放、SPA DOM 变化都会重新扫描；图片在 `document_idle` 之后才解码完成时也有有界重试。
 - 只处理达到最小尺寸的图片，过滤图标、头像、装饰图和过小的图片。
 - 单个扩展页 iframe 复用运行时；切换图片时复用已加载的模型会话。
 - 设置页展示真实的 WebGPU、WASM 资源、模型加载和推理运行时状态，并可重新检测。
 - 可调最小图片尺寸、视差强度、平滑时间、失焦强度和指针离开后的重新对焦。
-- 模型文件可选使用自定义 CDN：默认地址为 jsDelivr 上的 `img-auto-parallax-cdn@0.2.0`，支持一键恢复默认；CDN 失败时自动回退到扩展内置模型。
+- 模型文件可选使用自定义 CDN：默认地址为 jsDelivr 上的 `img-auto-parallax-cdn@0.2.1`，支持一键恢复默认；CDN 失败时自动回退到扩展内置模型。
 - 所有业务决策（筛选、按钮布局、激活状态机、消息校验、诊断状态）与 DOM/浏览器副作用分离，并有 Vitest 回归测试。
 
 ## 为什么用 iframe
@@ -21,7 +21,7 @@
 
 - 使用扩展页自己的 CSP（包含 `wasm-unsafe-eval`），不受网页 CSP 影响。
 - 由扩展页直接 `fetch` 图片字节，绕过内容脚本的 CORS 限制（需要 `<all_urls>` host permission）。
-- 把 iframe 覆盖在原图上，原图保持布局和无障碍信息，点击仍可穿透到页面。
+- 使用独立的居中弹窗承载 iframe，避免把覆盖层绑定在原图位置上；原图不会被替换、隐藏或修改透明度，复杂页面布局也不会影响弹窗。
 - 通过 runtime 消息接收命令，网页无法直接驱动这个特权 iframe；事件方向仍走 `postMessage`，内容脚本校验 `source` 和 `origin`。
 
 ## 权限
@@ -45,7 +45,7 @@
 设置页的“模型 CDN”默认关闭，此时使用扩展内置模型。开启后可以填写一个自定义根地址，扩展会按 `<根地址>/models/fastdepth-320x256.onnx` 或 `<根地址>/models/depth-anything-v2-small-q4f16.onnx` 加载模型。默认根地址是：
 
 ```text
-https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.0/
+https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.1/
 ```
 
 “恢复默认”会把地址重置为上面的值。自定义地址必须是 HTTPS；为了本地调试，`localhost`、`127.0.0.1` 和 `[::1]` 允许 HTTP。CDN 加载失败（离线、404、CORS 或缺少 `shader-f16`）时会自动回退到内置模型，设置页的检测结果会说明是否发生了回退。
@@ -84,7 +84,7 @@ pnpm zip          # 打包 zip
 
 `public/vendor/img-auto-parallax/` 是构建时从 `node_modules/img-auto-parallax-cdn` 同步的资源，已在 `.gitignore` 中忽略；不要手动编辑。`node scripts/sync-vendor.mjs` 可单独执行同步。
 
-加载扩展：打开 `chrome://extensions`，开启开发者模式，选择“加载已解压的扩展程序”，指向 `.output/chrome-mv3`。打开任意含大图的网页，图片右上角会出现“视差”按钮；点击扩展图标可打开设置页。
+加载扩展：打开 `chrome://extensions`，开启开发者模式，选择“加载已解压的扩展程序”，指向 `.output/chrome-mv3`。打开任意含大图的网页，把鼠标悬停在图片上，右上角会出现“视差”按钮；点击扩展图标可打开设置页。
 
 ## 发布
 
@@ -109,23 +109,22 @@ pnpm test:run
 测试覆盖：
 
 - 图片筛选边界、按钮定位、激活状态机、设置归一化、消息/iframe 命令校验、诊断 reducer。
-- 内容脚本会话：激活/切换/取消/失败重试、候选移除、设置变化、指针转发、运行时错误。
-- iframe 桥接：初始化、ready/error、超时、取消 dispose、指针归一化、滚动重排。
+- 内容脚本会话：激活/切换/取消/失败重试、候选移除、设置变化、指针转发、悬停显隐、运行时错误。
+- iframe 桥接：初始化、ready/error、超时、取消 dispose、指针归一化、弹窗尺寸与关闭。
 - 设置存储（fake browser）、诊断渲染、打包 vendor 资源存在性。
 - 纯函数与 DOM 集成测试分离；不依赖真实 WebGPU、网络或浏览器。
 
 ## 已知限制
 
 - 只处理主文档/iframe 中 light DOM 的 `<img>`；Shadow DOM 里的图片不会被扫描。
-- 复杂裁剪、`transform` 或特殊定位的图片，固定定位的 iframe 可能无法完全复刻父级裁剪。
 - 需要登录、防盗链或特殊请求头的图片可能读取失败；失败时保留原图并提示。
 - 同一时间只激活一张图片（复用单个 iframe 和模型会话），避免多份 GPU/WASM 实例。
 
 ### 建议的真机检查
 
-1. 打开一张大图，点击“视差”，确认 iframe 加载、按钮变为“关闭”、指针移动有位移。
+1. 悬停一张大图，点击“视差”，确认独立弹窗出现、图片不被替换或隐藏；移动指针有位移，关闭按钮/遮罩/Escape 都能退出。
 2. 在设置页点“重新检测”，确认 WASM 来自 `chrome-extension://…/vendor/…`；模型来自内置目录，或在你开启 CDN 后来自填写的地址。若 CDN 失败，确认诊断结果显示已回退内置模型。
-3. 慢速网络下点击后立即取消，确认没有残留的 `<img-auto-parallax>`、GPU 上下文或持续请求。
+3. 慢速网络下点击后立即关闭弹窗，确认没有残留的 `<img-auto-parallax>`、GPU 上下文或持续请求。
 
 ## 许可
 

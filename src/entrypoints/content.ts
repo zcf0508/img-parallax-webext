@@ -27,6 +27,7 @@ export default defineContentScript({
     let scanFrame: number | null = null
     let rectFrame: number | null = null
     let mutationTimer: number | null = null
+    const watchedImages = new WeakSet<HTMLImageElement>()
 
     const overlay = createOverlay(document, {
       onToggle(id) {
@@ -37,6 +38,9 @@ export default defineContentScript({
       onRuntimeError(message) {
         session?.handleRuntimeError(message)
         overlay.setToast(message)
+      },
+      onDismiss() {
+        session?.dismissed()
       },
     })
     session = new ContentSession({
@@ -60,6 +64,21 @@ export default defineContentScript({
         return
       }
       session.setCandidates(collectImageCandidates(document, settings))
+      watchPendingImages()
+    }
+
+    function watchPendingImages(): void {
+      for (const img of Array.from(document.querySelectorAll('img'))) {
+        if (watchedImages.has(img))
+          continue
+        watchedImages.add(img)
+        if (img.complete && img.naturalWidth > 0)
+          continue
+        ctx.addEventListener(img, 'load', scheduleScan, { once: true })
+        ctx.addEventListener(img, 'error', scheduleScan, { once: true })
+        if (img.complete)
+          scheduleScan()
+      }
     }
 
     function scheduleScan(): void {
@@ -128,6 +147,7 @@ export default defineContentScript({
       session?.releasePointer()
     }, { passive: true, capture: true })
     ctx.addEventListener(window, 'resize', scheduleScan, { passive: true })
+    ctx.addEventListener(window, 'load', scheduleScan, { once: true, passive: true })
     ctx.addEventListener(window, 'pointermove', (event) => {
       session?.pointer(event.clientX, event.clientY)
     }, { passive: true, capture: true })
@@ -168,5 +188,11 @@ export default defineContentScript({
     })
 
     scan()
+    // Images on virtualized pages can finish decoding after document_idle and
+    // without a DOM mutation. Give them a few bounded retries.
+    ctx.setTimeout(scheduleScan, 500)
+    ctx.setTimeout(scheduleScan, 1_500)
+    ctx.setTimeout(scheduleScan, 3_000)
+    ctx.setTimeout(scheduleScan, 6_000)
   },
 })

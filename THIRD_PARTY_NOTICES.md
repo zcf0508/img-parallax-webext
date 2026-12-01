@@ -9,7 +9,7 @@ license texts for the bundled runtime are also copied into
 - Source: https://github.com/antfu/img-auto-parallax
 - License: MIT
 - Copyright: 2025-PRESENT Anthony Fu
-- Bundled version: `img-auto-parallax-cdn` 0.2.0
+- Bundled version: `img-auto-parallax-cdn` 0.2.1
 
 ## ONNX Runtime Web
 

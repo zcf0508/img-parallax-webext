@@ -15,7 +15,7 @@ const init = {
   defocus: 0.4,
   refocus: true,
   model: 'fastdepth',
-  cdnBaseUrl: 'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.0/',
+  cdnBaseUrl: 'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.1/',
   useCdn: false,
 } as const
 

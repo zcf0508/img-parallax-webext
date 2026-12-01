@@ -33,6 +33,10 @@ export function readImageRect(element: HTMLImageElement): Rect {
   return readRect(element)
 }
 
+export function readElementRect(element: Element): Rect {
+  return readRect(element)
+}
+
 function clipsOverflow(value: string | undefined): boolean {
   return value === 'hidden'
     || value === 'clip'
@@ -77,6 +81,51 @@ function readAncestorVisibility(element: HTMLElement, view: Window | null): { cl
   return { clips, hidden }
 }
 
+function readBackgroundUrl(style: CSSStyleDeclaration | undefined): string | null {
+  const value = style?.backgroundImage
+  if (!value || value === 'none')
+    return null
+  const match = /url\((?:"|')?(.*?)(?:"|')?\)/i.exec(value)
+  return match?.[1] ?? null
+}
+
+/**
+ * X/Twitter paints the photo in a sibling background-image layer and leaves the
+ * semantic <img> transparent. When the <img> itself has not loaded (natural
+ * size 0), use that visible backing layer as the candidate source and geometry.
+ */
+function findBackgroundLayer(element: HTMLImageElement, view: Window | null): { url: string; rect: Rect; node: Element } | null {
+  const parent = element.parentElement
+  if (!parent)
+    return null
+  const imageRect = readImageRect(element)
+  for (const node of [parent, ...Array.from(parent.children)]) {
+    if (node === element)
+      continue
+    const style = view?.getComputedStyle(node)
+    if (!style || style.display === 'none' || style.visibility === 'hidden')
+      continue
+    const opacity = Number.parseFloat(style.opacity)
+    if (Number.isFinite(opacity) && opacity <= 0)
+      continue
+    const url = readBackgroundUrl(style)
+    if (url) {
+      const rect = readRect(node)
+      const overlapsImage = imageRect.width <= 0
+        || imageRect.height <= 0
+        || (rect.left < imageRect.right
+          && rect.right > imageRect.left
+          && rect.top < imageRect.bottom
+          && rect.bottom > imageRect.top)
+      const comparableSize = imageRect.width <= 0
+        || (rect.width <= imageRect.width * 2 && rect.height <= imageRect.height * 2)
+      if (rect.width > 0 && rect.height > 0 && overlapsImage && comparableSize)
+        return { url, rect, node }
+    }
+  }
+  return null
+}
+
 function isExtensionOwned(src: string): boolean {
   return src.startsWith('chrome-extension://')
     || src.startsWith('moz-extension://')
@@ -88,15 +137,21 @@ export function collectImageCandidates(doc: Document, settings: ExtensionSetting
   const view = doc.defaultView
 
   for (const element of Array.from(doc.querySelectorAll('img'))) {
-    const rect = readImageRect(element)
     const style = view?.getComputedStyle(element)
-    const src = element.currentSrc || element.src
+    const hasNoNaturalSize = element.naturalWidth < 64 || element.naturalHeight < 64
+    const background = hasNoNaturalSize ? findBackgroundLayer(element, view) : null
+    const imageSrc = element.currentSrc || element.src
+    const useBackground = background !== null
+    const rect = useBackground ? background.rect : readImageRect(element)
+    const src = useBackground ? background.url : (imageSrc || '')
+    const naturalWidth = useBackground ? Math.max(1, Math.round(rect.width)) : element.naturalWidth
+    const naturalHeight = useBackground ? Math.max(1, Math.round(rect.height)) : element.naturalHeight
     const opacity = style ? Number.parseFloat(style.opacity) : 1
     const ancestry = readAncestorVisibility(element, view)
     const visible = Boolean(style)
       && style?.display !== 'none'
       && style?.visibility !== 'hidden'
-      && (!Number.isFinite(opacity) || opacity > 0)
+      && (!Number.isFinite(opacity) || opacity > 0 || background !== null)
       && !ancestry.hidden
       && rect.width > 0
       && rect.height > 0
@@ -106,8 +161,8 @@ export function collectImageCandidates(doc: Document, settings: ExtensionSetting
 
     const eligibility = evaluateImage({
       src,
-      naturalWidth: element.naturalWidth,
-      naturalHeight: element.naturalHeight,
+      naturalWidth,
+      naturalHeight,
       renderedWidth: rect.width,
       renderedHeight: rect.height,
       connected: element.isConnected,
@@ -122,6 +177,7 @@ export function collectImageCandidates(doc: Document, settings: ExtensionSetting
     candidates.push({
       id: imageId(element),
       element,
+      ...(useBackground ? { rectSource: background.node } : {}),
       src,
       alt: element.alt || '',
       rect,
@@ -129,8 +185,8 @@ export function collectImageCandidates(doc: Document, settings: ExtensionSetting
       objectPosition: style?.objectPosition || '50% 50%',
       borderRadius: style?.borderRadius || '0',
       boxShadow: style?.boxShadow && style.boxShadow !== 'none' ? style.boxShadow : '',
-      naturalWidth: element.naturalWidth,
-      naturalHeight: element.naturalHeight,
+      naturalWidth,
+      naturalHeight,
     })
   }
 
