@@ -91,7 +91,6 @@ export class ParallaxRuntime {
     element.style.objectPosition = config.objectPosition
     element.setAttribute('trigger', 'manual')
     element.setAttribute('idle', 'none')
-    element.setAttribute('model', config.model)
     element.setAttribute('strength', String(config.strength))
     element.setAttribute('smoothing', String(config.smoothing))
     element.setAttribute('alt', config.alt)

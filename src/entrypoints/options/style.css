@@ -170,6 +170,7 @@ h2 {
 }
 
 input[type="number"],
+input[type="url"],
 select {
   width: 100%;
   height: 38px;
@@ -184,9 +185,41 @@ select {
 }
 
 input[type="number"]:focus,
+input[type="url"]:focus,
 select:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+input:disabled,
+select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.cdn-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+  margin-top: 18px;
+}
+
+.cdn-row .field {
+  margin: 0;
+}
+
+.cdn-row .button {
+  margin-bottom: 1px;
+}
+
+code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
 }
 
 input[type="range"] {
@@ -415,6 +448,14 @@ footer {
 
   .check-detail {
     white-space: normal;
+  }
+
+  .cdn-row {
+    grid-template-columns: 1fr;
+  }
+
+  .cdn-row .button {
+    justify-self: start;
   }
 }
 

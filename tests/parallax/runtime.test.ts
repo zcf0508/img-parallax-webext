@@ -77,6 +77,8 @@ function config(overrides: Partial<ParallaxInitMessage> = {}): ParallaxInitMessa
     strength: 0.035,
     smoothing: 150,
     model: 'fastdepth',
+    cdnBaseUrl: 'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.0/',
+    useCdn: false,
     ...overrides,
   }
 }
@@ -102,7 +104,9 @@ describe('ParallaxRuntime', () => {
     expect(element).toBeDefined()
     expect(element?.attributes.get('trigger')).toBe('manual')
     expect(element?.attributes.get('idle')).toBe('none')
-    expect(element?.attributes.get('model')).toBe('fastdepth')
+    // The model is configured on the vendor module (it may be a CDN spec object),
+    // so the runtime must not pin a preset name as an attribute.
+    expect(element?.attributes.has('model')).toBe(false)
     expect(element?.attributes.get('strength')).toBe('0.035')
     expect(element?.attributes.get('smoothing')).toBe('150')
     expect(element?.attributes.get('alt')).toBe('A photo')

@@ -187,6 +187,8 @@ export function createIframeActivator(
       strength: current.settings.strength,
       smoothing: current.settings.smoothing,
       model: current.settings.model,
+      cdnBaseUrl: current.settings.cdnBaseUrl,
+      useCdn: current.settings.useCdn,
     })
   }
 

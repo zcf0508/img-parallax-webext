@@ -9,7 +9,7 @@ function deps(overrides: Partial<DiagnosticsDeps> = {}): DiagnosticsDeps {
   return {
     checkWebGpu: async (): Promise<WebGpuCheck> => ({ available: true, f16: true, detail: 'WebGPU 可用' }),
     checkWasmAsset: async () => ({ available: true, bytes: 5 * 1024 * 1024, detail: '已打包 · 5.0 MB' }),
-    loadRuntime: async (_model: ModelChoice, onProgress: (progress: ModelProgress) => void) => {
+    loadRuntime: async (_model: ModelChoice, _cdnBaseUrl: string, _useCdn: boolean, onProgress: (progress: ModelProgress) => void) => {
       onProgress({ loaded: 1024, total: 2048 })
       return { supported: true, detail: '运行时可用' }
     },
@@ -31,7 +31,7 @@ describe('runDiagnostics', () => {
   it('runs WebGPU, WASM, model and runtime checks in order', async () => {
     const time = clock()
     const events: DiagnosticsEvent[] = []
-    const loadRuntime = vi.fn(async (_model: ModelChoice, onProgress: (progress: ModelProgress) => void) => {
+    const loadRuntime = vi.fn(async (_model: ModelChoice, _cdnBaseUrl: string, _useCdn: boolean, onProgress: (progress: ModelProgress) => void) => {
       time.advance(500)
       onProgress({ loaded: 1024, total: 2048 })
       time.advance(500)
@@ -40,6 +40,8 @@ describe('runDiagnostics', () => {
     const report = await runDiagnostics(
       deps({ loadRuntime }),
       'fastdepth',
+      'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.0/',
+      false,
       event => events.push(event),
       time.now,
     )
@@ -51,7 +53,7 @@ describe('runDiagnostics', () => {
     expect(report.runtime.status).toBe('ok')
     expect(report.startedAt).toBe(1000)
     expect(report.finishedAt).toBeGreaterThan(1000)
-    expect(loadRuntime).toHaveBeenCalledWith('fastdepth', expect.any(Function))
+    expect(loadRuntime).toHaveBeenCalledWith('fastdepth', 'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.0/', false, expect.any(Function))
     expect(events.some(event => event.type === 'model-progress')).toBe(true)
     expect(events.at(-1)?.type).toBe('finish')
   })
@@ -64,6 +66,8 @@ describe('runDiagnostics', () => {
         loadRuntime,
       }),
       'fastdepth',
+      'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.0/',
+      false,
       () => {},
       clock().now,
     )
@@ -87,6 +91,8 @@ describe('runDiagnostics', () => {
         loadRuntime,
       }),
       'fastdepth',
+      'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.0/',
+      false,
       () => {},
       clock().now,
     )
@@ -107,6 +113,8 @@ describe('runDiagnostics', () => {
         }),
       }),
       'depth-anything',
+      'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.0/',
+      false,
       () => {},
       clock().now,
     )
@@ -124,6 +132,8 @@ describe('runDiagnostics', () => {
         },
       }),
       'fastdepth',
+      'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.0/',
+      false,
       () => {},
       clock().now,
     )

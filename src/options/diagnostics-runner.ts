@@ -27,7 +27,7 @@ export interface RuntimeCheck {
 export interface DiagnosticsDeps {
   readonly checkWebGpu: () => Promise<WebGpuCheck>
   readonly checkWasmAsset: (path: string) => Promise<AssetCheck>
-  readonly loadRuntime: (model: ModelChoice, onProgress: (progress: ModelProgress) => void) => Promise<RuntimeCheck>
+  readonly loadRuntime: (model: ModelChoice, cdnBaseUrl: string, useCdn: boolean, onProgress: (progress: ModelProgress) => void) => Promise<RuntimeCheck>
 }
 
 export type DiagnosticsEmit = (event: DiagnosticsEvent) => void
@@ -39,6 +39,8 @@ function duration(startedAt: number, now: () => number): number {
 export async function runDiagnostics(
   deps: DiagnosticsDeps,
   model: ModelChoice,
+  cdnBaseUrl: string,
+  useCdn: boolean,
   emit: DiagnosticsEmit,
   now: () => number = Date.now,
 ): Promise<DiagnosticsReport> {
@@ -95,7 +97,7 @@ export async function runDiagnostics(
   const runtimeStarted = now()
   let runtime: RuntimeCheck
   try {
-    runtime = await deps.loadRuntime(model, (progress) => {
+    runtime = await deps.loadRuntime(model, cdnBaseUrl, useCdn, (progress) => {
       const event: DiagnosticsEvent = progress.total === undefined
         ? { type: 'model-progress', loaded: progress.loaded }
         : { type: 'model-progress', loaded: progress.loaded, total: progress.total }

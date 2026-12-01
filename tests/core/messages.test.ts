@@ -13,6 +13,8 @@ const init = {
   strength: 0.035,
   smoothing: 150,
   model: 'fastdepth',
+  cdnBaseUrl: 'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.0/',
+  useCdn: false,
 } as const
 
 describe('isParallaxCommand', () => {
@@ -28,6 +30,9 @@ describe('isParallaxCommand', () => {
     expect(isParallaxCommand({ ...init, model: 'midas' })).toBe(false)
     expect(isParallaxCommand({ ...init, strength: Number.NaN })).toBe(false)
     expect(isParallaxCommand({ ...init, smoothing: '150' })).toBe(false)
+    expect(isParallaxCommand({ ...init, cdnBaseUrl: undefined })).toBe(false)
+    expect(isParallaxCommand({ ...init, cdnBaseUrl: 1 })).toBe(false)
+    expect(isParallaxCommand({ ...init, useCdn: 'yes' })).toBe(false)
   })
 
   it('accepts pointer and dispose commands', () => {

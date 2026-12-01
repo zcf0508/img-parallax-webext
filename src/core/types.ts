@@ -21,6 +21,8 @@ export interface ExtensionSettings {
   readonly strength: number
   readonly smoothing: number
   readonly model: ModelChoice
+  readonly cdnBaseUrl: string
+  readonly useCdn: boolean
 }
 
 export type ActivationStatus = 'idle' | 'loading' | 'active' | 'error'

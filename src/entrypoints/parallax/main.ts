@@ -6,6 +6,7 @@ import { loadVendorModule } from '../../parallax/vendor'
 import { createBlobSourceResolver } from '../../parallax/source-resolver'
 import { createDomElementFactory } from '../../parallax/dom'
 import { ParallaxRuntime } from '../../parallax/runtime'
+import { prepareVendorModel } from '../../parallax/model-source'
 import { DEFAULT_SETTINGS } from '../../core/settings'
 import { errorMessage } from '../../core/errors'
 import './style.css'
@@ -28,6 +29,7 @@ const sourceResolver = createBlobSourceResolver({
 let vendor: VendorModule | null = null
 let runtime: ParallaxRuntime | null = null
 let fatal: string | null = null
+let initToken = 0
 
 function post(message: ParallaxEvent): void {
   window.parent.postMessage(message, '*')
@@ -66,24 +68,33 @@ async function boot(): Promise<void> {
   post({ type: 'parallax:hello' })
 }
 
-function handleInit(command: ParallaxInitMessage): void {
+async function handleInit(command: ParallaxInitMessage): Promise<void> {
   if (!vendor || !runtime) {
     postError(command.activationId, fatal ?? '视差运行时未加载。')
     return
   }
+  const token = ++initToken
   try {
-    vendor.configure({ model: command.model })
+    const prepared = await prepareVendorModel(vendor, {
+      model: command.model,
+      cdnBaseUrl: command.cdnBaseUrl,
+      useCdn: command.useCdn,
+    })
+    if (token !== initToken)
+      return
+    vendor.configure({ model: prepared.option })
     void runtime.init(command).catch(error => postError(command.activationId, error))
   }
   catch (error) {
-    postError(command.activationId, error)
+    if (token === initToken)
+      postError(command.activationId, error)
   }
 }
 
 function handleCommand(command: ParallaxCommand): void {
   switch (command.type) {
     case 'parallax:init':
-      handleInit(command)
+      void handleInit(command)
       break
     case 'parallax:pointer':
       runtime?.setPointer(command.activationId, command.x, command.y)

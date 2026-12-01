@@ -3,6 +3,7 @@ import type { DiagnosticsReport } from '../../core/diagnostics'
 import { initialDiagnostics, reduceDiagnostics } from '../../core/diagnostics'
 import type { ExtensionSettings } from '../../core/types'
 import { DEFAULT_SETTINGS, isModelChoice, mergeSettings } from '../../core/settings'
+import { DEFAULT_CDN_BASE_URL } from '../../core/cdn'
 import { errorMessage } from '../../core/errors'
 import { createDiagnosticsDeps } from '../../options/diagnostics-real'
 import { runDiagnostics } from '../../options/diagnostics-runner'
@@ -25,6 +26,10 @@ const strengthValue = mustQuery<HTMLOutputElement>('#strength-value')
 const smoothing = mustQuery<HTMLInputElement>('#smoothing')
 const smoothingValue = mustQuery<HTMLOutputElement>('#smoothing-value')
 const model = mustQuery<HTMLSelectElement>('#model')
+const useCdn = mustQuery<HTMLInputElement>('#use-cdn')
+const cdnBase = mustQuery<HTMLInputElement>('#cdn-base')
+const cdnDefault = mustQuery<HTMLElement>('#cdn-default')
+const cdnReset = mustQuery<HTMLButtonElement>('#cdn-reset')
 const saveStatus = mustQuery<HTMLElement>('#save-status')
 const diagnosticsList = mustQuery<HTMLElement>('#diagnostics-list')
 const lastChecked = mustQuery<HTMLElement>('#last-checked')
@@ -65,6 +70,10 @@ function applyForm(settings: ExtensionSettings): void {
   strength.value = String(settings.strength)
   smoothing.value = String(settings.smoothing)
   model.value = settings.model
+  useCdn.checked = settings.useCdn
+  cdnBase.value = settings.cdnBaseUrl
+  cdnBase.disabled = !settings.useCdn
+  cdnDefault.textContent = DEFAULT_CDN_BASE_URL
   updateOutputs()
 }
 
@@ -77,6 +86,8 @@ function readPatch(): Record<string, unknown> {
     strength: numberOr(strength.valueAsNumber, current.strength),
     smoothing: numberOr(smoothing.valueAsNumber, current.smoothing),
     model: isModelChoice(modelValue) ? modelValue : current.model,
+    useCdn: useCdn.checked,
+    cdnBaseUrl: cdnBase.value,
   }
 }
 
@@ -111,7 +122,7 @@ async function run(): Promise<void> {
   runButton.disabled = true
   runButton.textContent = '检测中…'
   try {
-    report = await runDiagnostics(createDiagnosticsDeps(), current.model, (event) => {
+    report = await runDiagnostics(createDiagnosticsDeps(), current.model, current.cdnBaseUrl, current.useCdn, (event) => {
       report = reduceDiagnostics(report, event)
       renderDiagnostics(diagnosticsList, report)
       renderLastChecked(lastChecked, report)
@@ -153,6 +164,22 @@ function bind(): void {
   model.addEventListener('change', () => {
     queueSave(readPatch())
     void run()
+  })
+  useCdn.addEventListener('change', () => {
+    cdnBase.disabled = !useCdn.checked
+    queueSave(readPatch())
+    void run()
+  })
+  cdnBase.addEventListener('change', () => {
+    queueSave(readPatch())
+    if (useCdn.checked)
+      void run()
+  })
+  cdnReset.addEventListener('click', () => {
+    cdnBase.value = DEFAULT_CDN_BASE_URL
+    queueSave(readPatch())
+    if (useCdn.checked)
+      void run()
   })
   runButton.addEventListener('click', () => {
     void run()

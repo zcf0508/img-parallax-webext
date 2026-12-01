@@ -13,6 +13,8 @@ export interface ParallaxInitMessage {
   readonly strength: number
   readonly smoothing: number
   readonly model: ModelChoice
+  readonly cdnBaseUrl: string
+  readonly useCdn: boolean
 }
 
 export interface ParallaxPointerMessage {
@@ -84,6 +86,8 @@ export function isParallaxCommand(value: unknown): value is ParallaxCommand {
         && isFiniteNumber(value.strength)
         && isFiniteNumber(value.smoothing)
         && isModelChoice(value.model)
+        && isString(value.cdnBaseUrl)
+        && typeof value.useCdn === 'boolean'
     case 'parallax:pointer':
       return isNonEmptyString(value.activationId)
         && (value.x === null || isFiniteNumber(value.x))

@@ -77,6 +77,28 @@
         <section class="card">
           <div class="card-head">
             <div>
+              <h2>模型 CDN</h2>
+              <p>默认使用扩展内置模型；开启后可指定自定义模型镜像。</p>
+            </div>
+            <label class="switch">
+              <input id="use-cdn" type="checkbox" />
+              <span class="track" aria-hidden="true"></span>
+              <span class="switch-label">使用 CDN</span>
+            </label>
+          </div>
+          <div class="cdn-row">
+            <label class="field">
+              <span>CDN 根地址</span>
+              <input id="cdn-base" type="url" spellcheck="false" placeholder="https://.../" />
+              <small>仅支持 HTTPS（localhost 可用 HTTP），需包含 models/ 目录。运行时 JS/WASM 仍随扩展打包以符合 MV3；CDN 仅用于模型文件。默认地址：<code id="cdn-default"></code></small>
+            </label>
+            <button id="cdn-reset" class="button secondary" type="button">恢复默认</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div>
               <h2>运行状态</h2>
               <p id="last-checked">尚未检测</p>
             </div>

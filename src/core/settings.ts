@@ -1,4 +1,5 @@
 import type { ExtensionSettings, ModelChoice } from './types'
+import { DEFAULT_CDN_BASE_URL, normalizeCdnBaseUrl } from './cdn'
 
 export const MODEL_CHOICES = ['fastdepth', 'depth-anything'] as const
 
@@ -16,6 +17,8 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   strength: 0.035,
   smoothing: 150,
   model: 'fastdepth',
+  cdnBaseUrl: DEFAULT_CDN_BASE_URL,
+  useCdn: false,
 }
 
 export const SETTINGS_KEY = 'settings:v1'
@@ -69,6 +72,8 @@ export function normalizeSettings(value: unknown): ExtensionSettings {
       true,
     ),
     model: isModelChoice(source.model) ? source.model : DEFAULT_SETTINGS.model,
+    cdnBaseUrl: normalizeCdnBaseUrl(source.cdnBaseUrl),
+    useCdn: typeof source.useCdn === 'boolean' ? source.useCdn : DEFAULT_SETTINGS.useCdn,
   }
 }
 
@@ -81,6 +86,8 @@ export function effectSettingsEqual(a: ExtensionSettings, b: ExtensionSettings):
   return a.strength === b.strength
     && a.smoothing === b.smoothing
     && a.model === b.model
+    && a.cdnBaseUrl === b.cdnBaseUrl
+    && a.useCdn === b.useCdn
 }
 
 export function scanSettingsEqual(a: ExtensionSettings, b: ExtensionSettings): boolean {

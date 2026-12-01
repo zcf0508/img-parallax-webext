@@ -25,6 +25,8 @@ describe('normalizeSettings', () => {
       strength: 0.05,
       smoothing: 300,
       model: 'depth-anything',
+      cdnBaseUrl: 'https://models.example.com/base/',
+      useCdn: true,
     })).toEqual({
       enabled: false,
       minImageWidth: 320,
@@ -32,6 +34,8 @@ describe('normalizeSettings', () => {
       strength: 0.05,
       smoothing: 300,
       model: 'depth-anything',
+      cdnBaseUrl: 'https://models.example.com/base/',
+      useCdn: true,
     })
     expect(normalizeSettings({ enabled: 'yes', model: 'midas' })).toMatchObject({
       enabled: true,
@@ -49,6 +53,14 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ smoothing: -10 }).smoothing).toBe(SETTINGS_LIMITS.smoothing.min)
     expect(normalizeSettings({ smoothing: 5000 }).smoothing).toBe(SETTINGS_LIMITS.smoothing.max)
     expect(normalizeSettings({ smoothing: 123.7 }).smoothing).toBe(124)
+  })
+
+  it('normalizes the CDN address and rejects unsafe protocols', () => {
+    expect(normalizeSettings({ cdnBaseUrl: 'https://models.example.com/base' }).cdnBaseUrl).toBe('https://models.example.com/base/')
+    expect(normalizeSettings({ cdnBaseUrl: 'http://localhost:8080/models' }).cdnBaseUrl).toBe('http://localhost:8080/models/')
+    expect(normalizeSettings({ cdnBaseUrl: 'http://evil.example.com/base/' }).cdnBaseUrl).toBe(DEFAULT_SETTINGS.cdnBaseUrl)
+    expect(normalizeSettings({ cdnBaseUrl: 'not a url' }).cdnBaseUrl).toBe(DEFAULT_SETTINGS.cdnBaseUrl)
+    expect(normalizeSettings({ cdnBaseUrl: 'https://user:pass@example.com/' }).cdnBaseUrl).toBe(DEFAULT_SETTINGS.cdnBaseUrl)
   })
 
   it('falls back for non-finite numbers instead of clamping them', () => {
@@ -78,6 +90,8 @@ describe('settings equality helpers', () => {
     const base = makeBase()
     expect(effectSettingsEqual(base, { ...base, minImageWidth: 400 })).toBe(true)
     expect(effectSettingsEqual(base, { ...base, strength: 0.08 })).toBe(false)
+    expect(effectSettingsEqual(base, { ...base, useCdn: true })).toBe(false)
+    expect(effectSettingsEqual(base, { ...base, cdnBaseUrl: 'https://models.example.com/' })).toBe(false)
     expect(scanSettingsEqual(base, { ...base, strength: 0.08 })).toBe(true)
     expect(scanSettingsEqual(base, { ...base, minImageHeight: 200 })).toBe(false)
     expect(scanSettingsEqual(base, { ...base, enabled: false })).toBe(false)

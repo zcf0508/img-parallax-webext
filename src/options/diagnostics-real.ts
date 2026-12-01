@@ -1,4 +1,7 @@
 import type { AssetCheck, DiagnosticsDeps, RuntimeCheck, WebGpuCheck } from './diagnostics-runner'
+import type { ModelChoice } from '../core/types'
+import type { ModelProgress } from '../parallax/vendor'
+import { prepareVendorModel } from '../parallax/model-source'
 import { formatBytes } from '../core/diagnostics'
 import { errorMessage, formatRuntimeError } from '../core/errors'
 import { loadVendorModule } from '../parallax/vendor'
@@ -90,14 +93,24 @@ export async function checkWasmAsset(path: string): Promise<AssetCheck> {
   }
 }
 
-export async function loadRuntime(model: Parameters<DiagnosticsDeps['loadRuntime']>[0], onProgress: Parameters<DiagnosticsDeps['loadRuntime']>[1]): Promise<RuntimeCheck> {
+export async function loadRuntime(
+  model: ModelChoice,
+  cdnBaseUrl: string,
+  useCdn: boolean,
+  onProgress: (progress: ModelProgress) => void,
+): Promise<RuntimeCheck> {
   try {
     const vendor = await loadVendorModule()
-    vendor.configure({ model, onProgress })
-    await vendor.preload(model)
+    const prepared = await prepareVendorModel(vendor, { model, cdnBaseUrl, useCdn }, onProgress)
+    vendor.configure({ model: prepared.option })
+    const sourceDetail = prepared.source === 'cdn'
+      ? `CDN 模型已加载：${prepared.url ?? prepared.label}`
+      : prepared.source === 'builtin-fallback'
+        ? `CDN 加载失败，已回退内置模型${prepared.fallbackError ? `（${prepared.fallbackError}）` : ''}`
+        : `内置模型已加载：${prepared.label}`
     return {
       supported: true,
-      detail: `模型 ${model} 已加载，WASM 与 WebGPU 会话可用。`,
+      detail: `${sourceDetail}；WASM 与 WebGPU 会话可用。`,
     }
   }
   catch (error) {
