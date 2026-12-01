@@ -50,27 +50,33 @@ function readAncestorVisibility(element: HTMLElement, view: Window | null): { cl
   let hidden = false
   let ancestor = element.parentElement
   while (ancestor) {
-    const style = view?.getComputedStyle(ancestor)
-    if (style) {
-      const opacity = Number.parseFloat(style.opacity)
-      if (
-        style.display === 'none'
-        || style.visibility === 'hidden'
-        || style.visibility === 'collapse'
-        || style.contentVisibility === 'hidden'
-        || (Number.isFinite(opacity) && opacity <= 0)
-      ) {
-        hidden = true
+    try {
+      const style = view?.getComputedStyle(ancestor)
+      if (style) {
+        if (
+          style.display === 'none'
+          || style.visibility === 'hidden'
+          || style.visibility === 'collapse'
+          || style.contentVisibility === 'hidden'
+        ) {
+          hidden = true
+        }
+        const overflowX = style.overflowX || style.overflow
+        const overflowY = style.overflowY || style.overflow
+        if (
+          clipsOverflow(overflowX)
+          || clipsOverflow(overflowY)
+          || style.contain?.includes('paint')
+        ) {
+          const clip = readRect(ancestor)
+          // A zero-sized box (e.g. display: contents) cannot meaningfully clip.
+          if (clip.width > 0 && clip.height > 0)
+            clips.push(clip)
+        }
       }
-      const overflowX = style.overflowX || style.overflow
-      const overflowY = style.overflowY || style.overflow
-      if (
-        clipsOverflow(overflowX)
-        || clipsOverflow(overflowY)
-        || style.contain.includes('paint')
-      ) {
-        clips.push(readRect(ancestor))
-      }
+    }
+    catch {
+      // An exotic ancestor style must never disable scanning for the page.
     }
     ancestor = ancestor.parentElement
   }

@@ -78,6 +78,19 @@ describe('collectImageCandidates', () => {
     expect(collectImageCandidates(document, makeSettings())).toEqual([])
   })
 
+  it('ignores zero-sized clipping ancestors such as display: contents wrappers', () => {
+    const wrapper = document.createElement('div')
+    wrapper.style.overflow = 'hidden'
+    vi.spyOn(wrapper, 'getBoundingClientRect').mockReturnValue(
+      makeRect({ left: 0, top: 0, width: 0, height: 0 }) as DOMRect,
+    )
+    document.body.append(wrapper)
+
+    addImage({ parent: wrapper })
+
+    expect(collectImageCandidates(document, makeSettings())).toHaveLength(1)
+  })
+
   it('keeps an image that is visible inside an overflow-hidden container', () => {
     const carousel = document.createElement('div')
     carousel.style.overflow = 'hidden'
