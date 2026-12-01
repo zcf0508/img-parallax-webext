@@ -42,25 +42,16 @@ function clipsOverflow(value: string | undefined): boolean {
 
 /**
  * Images inside overflow-hidden carousels can still have a viewport-intersecting
- * bounding box while being completely clipped by an ancestor. Walk the ancestor
- * chain once for clipping boxes and hidden subtrees.
+ * bounding box while being completely clipped by an ancestor. Collect those
+ * clipping boxes so the image is not offered a button it cannot be seen behind.
  */
-function readAncestorVisibility(element: HTMLElement, view: Window | null): { clips: Rect[]; hidden: boolean } {
+function readClipRects(element: HTMLElement, view: Window | null): Rect[] {
   const clips: Rect[] = []
-  let hidden = false
   let ancestor = element.parentElement
   while (ancestor) {
     try {
       const style = view?.getComputedStyle(ancestor)
       if (style) {
-        if (
-          style.display === 'none'
-          || style.visibility === 'hidden'
-          || style.visibility === 'collapse'
-          || style.contentVisibility === 'hidden'
-        ) {
-          hidden = true
-        }
         const overflowX = style.overflowX || style.overflow
         const overflowY = style.overflowY || style.overflow
         if (
@@ -80,7 +71,21 @@ function readAncestorVisibility(element: HTMLElement, view: Window | null): { cl
     }
     ancestor = ancestor.parentElement
   }
-  return { clips, hidden }
+  return clips
+}
+
+function hasBackgroundLayer(element: HTMLImageElement, view: Window | null): boolean {
+  const parent = element.parentElement
+  if (!parent)
+    return false
+  for (const node of [parent, ...Array.from(parent.children)]) {
+    if (node === element)
+      continue
+    const style = view?.getComputedStyle(node)
+    if (style?.backgroundImage && style.backgroundImage !== 'none')
+      return true
+  }
+  return false
 }
 
 function isExtensionOwned(src: string): boolean {
@@ -98,15 +103,18 @@ export function collectImageCandidates(doc: Document, settings: ExtensionSetting
     const style = view?.getComputedStyle(element)
     const src = element.currentSrc || element.src
     const opacity = style ? Number.parseFloat(style.opacity) : 1
-    const ancestry = readAncestorVisibility(element, view)
+    const clips = readClipRects(element, view)
+    // X/Twitter renders the visible photo as a background-image layer and keeps
+    // the semantic <img> at opacity:0 (css-9pa8cd). Treat that backing layer as
+    // visible while still rejecting genuinely transparent images.
+    const opacityVisible = !Number.isFinite(opacity) || opacity > 0 || hasBackgroundLayer(element, view)
     const visible = Boolean(style)
       && style?.display !== 'none'
       && style?.visibility !== 'hidden'
-      && (!Number.isFinite(opacity) || opacity > 0)
-      && !ancestry.hidden
+      && opacityVisible
       && rect.width > 0
       && rect.height > 0
-      && isVisibleWithin(rect, ancestry.clips)
+      && isVisibleWithin(rect, clips)
     const decorative = element.getAttribute('role') === 'presentation'
       || element.getAttribute('aria-hidden') === 'true'
 

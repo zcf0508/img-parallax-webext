@@ -62,6 +62,18 @@ describe('collectImageCandidates', () => {
     expect(collectImageCandidates(document, makeSettings())).toEqual([])
   })
 
+  it('accepts X-style transparent images backed by a visible background layer', () => {
+    const photo = document.createElement('div')
+    const background = document.createElement('div')
+    background.style.backgroundImage = 'url("https://pbs.twimg.com/media/example?format=png")'
+    photo.append(background)
+    document.body.append(photo)
+
+    addImage({ parent: photo, style: 'opacity:0' })
+
+    expect(collectImageCandidates(document, makeSettings())).toHaveLength(1)
+  })
+
   it('skips images fully clipped by an overflow-hidden carousel', () => {
     const carousel = document.createElement('div')
     carousel.style.overflow = 'hidden'
