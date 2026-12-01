@@ -121,6 +121,10 @@ export default defineContentScript({
 
     ctx.addEventListener(window, 'scroll', () => {
       scheduleRects()
+      // X and other virtualized timelines reveal new images while scrolling
+      // without always emitting a useful mutation. Rescan (throttled) so those
+      // images enter the candidate set too.
+      scheduleScanSoon()
       session?.releasePointer()
     }, { passive: true, capture: true })
     ctx.addEventListener(window, 'resize', scheduleScan, { passive: true })
