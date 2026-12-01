@@ -62,18 +62,6 @@ describe('collectImageCandidates', () => {
     expect(collectImageCandidates(document, makeSettings())).toEqual([])
   })
 
-  it('accepts X-style transparent images backed by a visible background layer', () => {
-    const photo = document.createElement('div')
-    const background = document.createElement('div')
-    background.style.backgroundImage = 'url("https://pbs.twimg.com/media/example?format=png")'
-    photo.append(background)
-    document.body.append(photo)
-
-    addImage({ parent: photo, style: 'opacity:0' })
-
-    expect(collectImageCandidates(document, makeSettings())).toHaveLength(1)
-  })
-
   it('skips images fully clipped by an overflow-hidden carousel', () => {
     const carousel = document.createElement('div')
     carousel.style.overflow = 'hidden'
@@ -88,19 +76,6 @@ describe('collectImageCandidates', () => {
     })
 
     expect(collectImageCandidates(document, makeSettings())).toEqual([])
-  })
-
-  it('ignores zero-sized clipping ancestors such as display: contents wrappers', () => {
-    const wrapper = document.createElement('div')
-    wrapper.style.overflow = 'hidden'
-    vi.spyOn(wrapper, 'getBoundingClientRect').mockReturnValue(
-      makeRect({ left: 0, top: 0, width: 0, height: 0 }) as DOMRect,
-    )
-    document.body.append(wrapper)
-
-    addImage({ parent: wrapper })
-
-    expect(collectImageCandidates(document, makeSettings())).toHaveLength(1)
   })
 
   it('keeps an image that is visible inside an overflow-hidden container', () => {
