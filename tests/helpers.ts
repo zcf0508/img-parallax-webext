@@ -21,7 +21,9 @@ export function makeRect(overrides: Partial<Rect> = {}): Rect {
   }
 }
 
-export function makeCandidate(overrides: Partial<ImageCandidate> = {}): ImageCandidate {
+export type ImgCandidate = ImageCandidate & { readonly element: HTMLImageElement }
+
+export function makeCandidate(overrides: Partial<ImgCandidate> = {}): ImgCandidate {
   const element = overrides.element ?? document.createElement('img')
   element.src = 'https://example.com/photo.jpg'
   return {

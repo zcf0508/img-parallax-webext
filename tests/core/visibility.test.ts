@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { intersectRect, isVisibleWithin } from '../../src/core/visibility'
+import { clipRect, intersectRect } from '../../src/core/visibility'
 import { makeRect } from '../helpers'
 
 describe('intersectRect', () => {
@@ -29,18 +29,27 @@ describe('intersectRect', () => {
   })
 })
 
-describe('isVisibleWithin', () => {
-  it('accepts an image when every clipping ancestor still contains it', () => {
-    expect(isVisibleWithin(
-      makeRect({ left: 100, top: 100, width: 200, height: 150 }),
-      [makeRect({ left: 50, top: 50, width: 400, height: 300 })],
-    )).toBe(true)
+describe('clipRect', () => {
+  it('keeps the whole rectangle when every clipping ancestor contains it', () => {
+    const rect = makeRect({ left: 100, top: 100, width: 200, height: 150 })
+    expect(clipRect(rect, [makeRect({ left: 50, top: 50, width: 400, height: 300 })])).toEqual(rect)
+    expect(clipRect(rect, [])).toEqual(rect)
   })
 
-  it('rejects an image fully clipped by a carousel ancestor', () => {
-    expect(isVisibleWithin(
+  it('cuts the rectangle by every clipping ancestor in turn', () => {
+    expect(clipRect(
+      makeRect({ left: 100, top: 100, width: 400, height: 300 }),
+      [
+        makeRect({ left: 0, top: 0, width: 300, height: 1000 }),
+        makeRect({ left: 0, top: 200, width: 1000, height: 1000 }),
+      ],
+    )).toEqual({ left: 100, top: 200, right: 300, bottom: 400, width: 200, height: 200 })
+  })
+
+  it('returns null for an image a carousel ancestor clips away entirely', () => {
+    expect(clipRect(
       makeRect({ left: 600, top: 100, width: 200, height: 150 }),
       [makeRect({ left: 50, top: 50, width: 400, height: 300 })],
-    )).toBe(false)
+    )).toBeNull()
   })
 })

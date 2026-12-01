@@ -38,8 +38,8 @@ export interface ActivationState {
 
 export interface ImageCandidate {
   readonly id: string
-  readonly element: HTMLImageElement
-  readonly rectSource?: Element
+  /** The element that paints the image: an `<img>` or a `background-image` layer. */
+  readonly element: Element
   readonly src: string
   readonly alt: string
   readonly rect: Rect
@@ -51,18 +51,11 @@ export interface ImageCandidate {
   readonly naturalHeight: number
 }
 
-export type OverlayState = 'idle' | 'loading' | 'active' | 'error'
-
-export interface ButtonPlacement {
+export interface ButtonPosition {
   readonly x: number
   readonly y: number
-  readonly visible: boolean
 }
 
-export interface OverlayItem {
-  readonly id: string
-  readonly rect: Rect
-  readonly state: OverlayState
-  readonly message: string | null
-  readonly button: ButtonPlacement
+export interface ButtonPlacement extends ButtonPosition {
+  readonly visible: boolean
 }

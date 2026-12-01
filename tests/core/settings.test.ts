@@ -6,7 +6,6 @@ import {
   isModelChoice,
   mergeSettings,
   normalizeSettings,
-  scanSettingsEqual,
 } from '../../src/core/settings'
 
 describe('normalizeSettings', () => {
@@ -93,7 +92,7 @@ describe('mergeSettings', () => {
 })
 
 describe('settings equality helpers', () => {
-  it('separates effect changes from scan changes', () => {
+  it('treats only effect settings as effect changes', () => {
     const base = makeBase()
     expect(effectSettingsEqual(base, { ...base, minImageWidth: 400 })).toBe(true)
     expect(effectSettingsEqual(base, { ...base, strength: 0.08 })).toBe(false)
@@ -101,9 +100,6 @@ describe('settings equality helpers', () => {
     expect(effectSettingsEqual(base, { ...base, refocus: false })).toBe(false)
     expect(effectSettingsEqual(base, { ...base, useCdn: true })).toBe(false)
     expect(effectSettingsEqual(base, { ...base, cdnBaseUrl: 'https://models.example.com/' })).toBe(false)
-    expect(scanSettingsEqual(base, { ...base, strength: 0.08 })).toBe(true)
-    expect(scanSettingsEqual(base, { ...base, minImageHeight: 200 })).toBe(false)
-    expect(scanSettingsEqual(base, { ...base, enabled: false })).toBe(false)
   })
 })
 

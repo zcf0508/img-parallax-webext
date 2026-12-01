@@ -1,11 +1,15 @@
-import type { OverlayItem } from '../core/types'
+import type { ButtonPosition } from '../core/types'
+
+/** Marks the overlay host so hit-testing can tell the extension's button from the page. */
+export const OVERLAY_HOST_ATTRIBUTE = 'data-img-parallax-overlay'
 
 export interface OverlayCallbacks {
-  readonly onToggle: (id: string) => void
+  readonly onToggle: () => void
 }
 
 export interface OverlayController {
-  render(items: readonly OverlayItem[]): void
+  /** Show the one button at a viewport position, or hide it with null. */
+  render(button: ButtonPosition | null): void
   setToast(message: string | null): void
   destroy(): void
 }
@@ -24,7 +28,7 @@ const STYLE = /* css */ `
     position: absolute;
     top: 0;
     left: 0;
-    display: inline-flex;
+    display: none;
     align-items: center;
     gap: 6px;
     height: 30px;
@@ -44,6 +48,7 @@ const STYLE = /* css */ `
     transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
     will-change: transform;
   }
+  .button[data-visible="true"] { display: inline-flex; }
   .button:hover {
     background: rgba(15, 23, 42, 0.96);
     border-color: rgba(255, 255, 255, 0.45);
@@ -54,17 +59,6 @@ const STYLE = /* css */ `
     outline: 2px solid #67e8f9;
     outline-offset: 2px;
   }
-  .button[data-state="active"] {
-    background: rgba(8, 145, 178, 0.9);
-    border-color: rgba(165, 243, 252, 0.55);
-  }
-  .button[data-state="error"] {
-    background: rgba(127, 29, 29, 0.9);
-    border-color: rgba(252, 165, 165, 0.55);
-  }
-  .button[data-state="loading"] {
-    background: rgba(30, 41, 59, 0.9);
-  }
   .icon {
     display: inline-flex;
     align-items: center;
@@ -74,19 +68,6 @@ const STYLE = /* css */ `
     flex: 0 0 16px;
   }
   .icon svg { width: 16px; height: 16px; display: block; }
-  .spinner {
-    display: block;
-    box-sizing: border-box;
-    flex: 0 0 16px;
-    width: 16px;
-    height: 16px;
-    aspect-ratio: 1;
-    border: 2px solid rgba(255, 255, 255, 0.32);
-    border-top-color: #f8fafc;
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
   .toast {
     position: fixed;
     left: 50%;
@@ -110,7 +91,6 @@ const STYLE = /* css */ `
   }
   @media (prefers-reduced-motion: reduce) {
     .button, .toast { transition: none; }
-    .spinner { animation-duration: 2.4s; }
   }
   @media print {
     .layer, .toast { display: none !important; }
@@ -125,32 +105,13 @@ const ICON = `
   </svg>
 `
 
-interface ButtonState {
-  readonly label: string
-  readonly title: string
-  readonly icon: 'layers' | 'spinner'
-}
-
-function stateFor(item: OverlayItem): ButtonState {
-  switch (item.state) {
-    case 'loading':
-      return { label: '生成中', title: '取消加载', icon: 'spinner' }
-    case 'active':
-      return { label: '关闭', title: '关闭视差', icon: 'layers' }
-    case 'error':
-      return { label: '重试', title: item.message ?? '重试', icon: 'layers' }
-    case 'idle':
-      return { label: '视差', title: '开启视差', icon: 'layers' }
-  }
-}
-
 export function createOverlay(doc: Document, callbacks: OverlayCallbacks): OverlayController {
   const root = doc.documentElement ?? doc.body
   if (!root)
     throw new Error('Cannot create overlay without a document root')
 
   const host = doc.createElement('div')
-  host.setAttribute('data-img-parallax-overlay', '')
+  host.setAttribute(OVERLAY_HOST_ATTRIBUTE, '')
   host.style.cssText = 'all: initial; position: fixed; inset: 0; z-index: 2147483647; pointer-events: none;'
   const shadow = host.attachShadow({ mode: 'open' })
   const style = doc.createElement('style')
@@ -164,70 +125,39 @@ export function createOverlay(doc: Document, callbacks: OverlayCallbacks): Overl
   shadow.append(style, layer, toast)
   root.append(host)
 
-  const buttons = new Map<string, HTMLButtonElement>()
+  const button = doc.createElement('button')
+  button.type = 'button'
+  button.className = 'button'
+  button.dataset.visible = 'false'
+  button.title = '开启视差'
+  button.setAttribute('aria-label', '开启视差')
+  const icon = doc.createElement('span')
+  icon.className = 'icon'
+  icon.innerHTML = ICON
+  const label = doc.createElement('span')
+  label.textContent = '视差'
+  button.append(icon, label)
+  button.addEventListener('click', (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    callbacks.onToggle()
+  })
+  button.addEventListener('pointerdown', (event) => {
+    event.stopPropagation()
+  })
+  layer.append(button)
+
   let toastTimer: ReturnType<typeof setTimeout> | undefined
 
-  function createButton(id: string): HTMLButtonElement {
-    const button = doc.createElement('button')
-    button.type = 'button'
-    button.className = 'button'
-    button.dataset.imageId = id
-    button.addEventListener('click', (event) => {
-      event.preventDefault()
-      event.stopPropagation()
-      callbacks.onToggle(id)
-    })
-    button.addEventListener('pointerdown', (event) => {
-      event.stopPropagation()
-    })
-    layer.append(button)
-    buttons.set(id, button)
-    return button
-  }
-
-  function updateButton(button: HTMLButtonElement, item: OverlayItem): void {
-    const state = stateFor(item)
-    const stateChanged = button.dataset.state !== item.state
-    button.dataset.state = item.state
-    button.style.setProperty('--x', `${item.button.x}px`)
-    button.style.setProperty('--y', `${item.button.y}px`)
-    button.style.display = item.button.visible ? 'inline-flex' : 'none'
-    button.setAttribute('aria-pressed', item.state === 'active' ? 'true' : 'false')
-    button.setAttribute('aria-label', state.title)
-    button.setAttribute('aria-busy', item.state === 'loading' ? 'true' : 'false')
-    button.title = state.title
-
-    if (!stateChanged)
-      return
-    const icon = doc.createElement('span')
-    icon.className = 'icon'
-    if (state.icon === 'spinner') {
-      const spinner = doc.createElement('span')
-      spinner.className = 'spinner'
-      icon.append(spinner)
-    }
-    else {
-      icon.innerHTML = ICON
-    }
-    const label = doc.createElement('span')
-    label.textContent = state.label
-    button.replaceChildren(icon, label)
-  }
-
   return {
-    render(items) {
-      const seen = new Set<string>()
-      for (const item of items) {
-        seen.add(item.id)
-        const button = buttons.get(item.id) ?? createButton(item.id)
-        updateButton(button, item)
+    render(position) {
+      if (position === null) {
+        button.dataset.visible = 'false'
+        return
       }
-      for (const [id, button] of buttons) {
-        if (!seen.has(id)) {
-          button.remove()
-          buttons.delete(id)
-        }
-      }
+      button.style.setProperty('--x', `${position.x}px`)
+      button.style.setProperty('--y', `${position.y}px`)
+      button.dataset.visible = 'true'
     },
 
     setToast(message) {
@@ -250,7 +180,6 @@ export function createOverlay(doc: Document, callbacks: OverlayCallbacks): Overl
     destroy() {
       if (toastTimer !== undefined)
         clearTimeout(toastTimer)
-      buttons.clear()
       host.remove()
     },
   }

@@ -1,10 +1,11 @@
 import type { ActivationEvent } from '../core/activation'
 import { INITIAL_ACTIVATION, reduceActivation } from '../core/activation'
-import type { ActivationState, ExtensionSettings, ImageCandidate, OverlayItem, OverlayState, Viewport } from '../core/types'
+import type { ActivationState, ButtonPosition, ExtensionSettings, ImageCandidate, Rect, Viewport } from '../core/types'
 import { formatActivationError } from '../core/errors'
 import { placeButton } from '../core/overlay-layout'
 import { effectSettingsEqual } from '../core/settings'
-import { readElementRect } from './scan'
+import type { HitResult } from './hit-test'
+import { readElementRect } from './hit-test'
 
 export class ActivationCancelledError extends Error {
   constructor() {
@@ -14,7 +15,7 @@ export class ActivationCancelledError extends Error {
 }
 
 export interface OverlayPort {
-  render(items: readonly OverlayItem[]): void
+  render(button: ButtonPosition | null): void
   setToast(message: string | null): void
   destroy(): void
 }
@@ -34,46 +35,57 @@ export interface ContentSessionDeps {
   readonly getSettings: () => ExtensionSettings
   readonly getViewport: () => Viewport
   readonly notify: (message: string) => void
+  /** What the browser reports under a viewport point. */
+  readonly hitTest: (clientX: number, clientY: number, settings: ExtensionSettings) => HitResult
+  /** The visible part of an image, where its button goes; null once the image is gone. */
+  readonly readAnchor: (candidate: ImageCandidate) => Rect | null
+  readonly requestFrame: (callback: () => void) => void
 }
 
-export function toOverlayItems(
-  candidates: readonly ImageCandidate[],
-  activation: ActivationState,
-  viewport: Viewport,
-  hoveredId: string | null = null,
-): OverlayItem[] {
-  return candidates.map((candidate) => {
-    const isActive = activation.activeId === candidate.id
-    const state: OverlayState = isActive ? activation.status : 'idle'
-    const placement = placeButton(candidate.rect, viewport)
-    // The modal owns all interaction while it is open. Rendering any image
-    // button above it would both look stray and steal clicks from the modal.
-    const modalOpen = activation.status === 'loading' || activation.status === 'active'
-    return {
-      id: candidate.id,
-      rect: candidate.rect,
-      state,
-      message: isActive ? activation.message : null,
-      button: {
-        ...placement,
-        visible: placement.visible
-          && !modalOpen
-          && (isActive || hoveredId === candidate.id),
-      },
-    }
-  })
+interface Hover {
+  readonly candidate: ImageCandidate
+  readonly anchor: Rect
 }
 
-function candidateKey(candidate: ImageCandidate): string {
-  return candidate.src
+interface Point {
+  readonly x: number
+  readonly y: number
 }
 
+/**
+ * How long the button outlives the pointer leaving its image. The way from the
+ * image to its button can cross something that covers the image, such as a
+ * sticky header over its top edge, and the button must still be there on arrival.
+ */
+export const HIDE_GRACE_MS = 250
+
+function sameRect(a: Rect, b: Rect): boolean {
+  return a.left === b.left
+    && a.top === b.top
+    && a.width === b.width
+    && a.height === b.height
+}
+
+function sameHover(a: Hover | null, b: Hover | null): boolean {
+  if (a === null || b === null)
+    return a === b
+  return a.candidate.id === b.candidate.id && sameRect(a.anchor, b.anchor)
+}
+
+/**
+ * Owns the single "parallax" button. The button belongs to whichever image is
+ * under the pointer right now, and that is asked of the browser each time the
+ * pointer or the page moves, never remembered from an earlier scan.
+ */
 export class ContentSession {
   readonly #deps: ContentSessionDeps
-  #candidates = new Map<string, ImageCandidate>()
+  #pointer: Point | null = null
+  #hover: Hover | null = null
+  #active: ImageCandidate | null = null
   #activation: ActivationState = INITIAL_ACTIVATION
-  #hoveredId: string | null = null
   #settings: ExtensionSettings
+  #followScheduled = false
+  #hideTimer: ReturnType<typeof setTimeout> | null = null
   #destroyed = false
 
   constructor(deps: ContentSessionDeps) {
@@ -85,44 +97,14 @@ export class ContentSession {
     return this.#activation
   }
 
-  setCandidates(candidates: readonly ImageCandidate[]): void {
-    if (this.#destroyed)
+  /** The button was clicked: open the modal for the hovered image. */
+  toggle(): void {
+    if (this.#destroyed || !this.#settings.enabled || this.#modalOpen())
       return
-    const next = new Map(candidates.map(candidate => [candidate.id, candidate]))
-    const activeId = this.#activation.activeId
-    if (activeId !== null) {
-      const previous = this.#candidates.get(activeId)
-      const current = next.get(activeId)
-      if (!previous || !current || candidateKey(previous) !== candidateKey(current))
-        this.#deactivate(activeId)
-    }
-    this.#candidates = next
-    if (this.#hoveredId !== null && !next.has(this.#hoveredId))
-      this.#hoveredId = null
-    if (!this.#settings.enabled && this.#candidates.size > 0) {
-      this.#candidates = new Map()
-      this.#deactivate()
-    }
-    const active = this.#activation.activeId === null
-      ? null
-      : this.#candidates.get(this.#activation.activeId) ?? null
-    if (active)
-      this.#deps.activator.layout(active)
-    this.render()
-  }
-
-  toggle(id: string): void {
-    if (this.#destroyed || !this.#settings.enabled)
-      return
-    const candidate = this.#candidates.get(id)
+    const candidate = this.#hover?.candidate
     if (!candidate)
       return
-    const { status, activeId } = this.#activation
-    if (activeId === id && (status === 'loading' || status === 'active')) {
-      this.#deactivate(id)
-      return
-    }
-    if (activeId !== null)
+    if (this.#activation.activeId !== null)
       this.#deactivate()
     this.#start(candidate)
   }
@@ -132,149 +114,46 @@ export class ContentSession {
       return
     const previous = this.#settings
     this.#settings = settings
-    if (!settings.enabled) {
+    if (!settings.enabled || !effectSettingsEqual(previous, settings))
       this.#deactivate()
-      this.#candidates = new Map()
-      this.render()
-      return
-    }
-    if (!effectSettingsEqual(previous, settings))
-      this.#deactivate()
-    this.render()
-  }
-
-  layout(): void {
-    if (this.#destroyed)
-      return
-    const activeId = this.#activation.activeId
-    if (activeId === null) {
-      this.render()
-      return
-    }
-    const active = this.#candidates.get(activeId)
-    if (!active) {
-      this.#deactivate(activeId)
-      return
-    }
-    this.#deps.activator.layout(active)
-    this.render()
-  }
-
-  refreshRects(): void {
-    if (this.#destroyed)
-      return
-    let changed = false
-    const next = new Map<string, ImageCandidate>()
-    for (const [id, candidate] of this.#candidates) {
-      const rect = readElementRect(candidate.rectSource ?? candidate.element)
-      if (
-        rect.left !== candidate.rect.left
-        || rect.top !== candidate.rect.top
-        || rect.width !== candidate.rect.width
-        || rect.height !== candidate.rect.height
-      ) {
-        next.set(id, { ...candidate, rect })
-        changed = true
-      }
-      else {
-        next.set(id, candidate)
-      }
-    }
-    if (changed)
-      this.#candidates = next
-    const activeId = this.#activation.activeId
-    if (activeId !== null) {
-      const active = this.#candidates.get(activeId)
-      if (active)
-        this.#deps.activator.layout(active)
-    }
-    this.render()
+    this.refresh()
   }
 
   pointer(clientX: number, clientY: number): void {
     if (this.#destroyed)
       return
-    const hovered = this.#candidateAt(clientX, clientY)
-    if (hovered !== this.#hoveredId) {
-      this.#hoveredId = hovered
-      this.render()
+    this.#pointer = { x: clientX, y: clientY }
+    if (this.#modalOpen()) {
+      if (this.#activation.status === 'active' && this.#active)
+        this.#deps.activator.pointer(this.#active, clientX, clientY)
+      return
     }
-    if (this.#activation.status !== 'active')
-      return
-    const activeId = this.#activation.activeId
-    if (activeId === null)
-      return
-    const candidate = this.#candidates.get(activeId)
-    if (candidate)
-      this.#deps.activator.pointer(candidate, clientX, clientY)
+    this.#resolveHover()
   }
 
+  /**
+   * The page moved under a pointer that may not have: a scroll, a resize or an
+   * image that finished loading. Ask again what is under it.
+   */
+  refresh(): void {
+    if (this.#destroyed)
+      return
+    if (this.#modalOpen()) {
+      this.#deps.activator.layout(this.#active)
+      return
+    }
+    this.#resolveHover()
+  }
+
+  /** The pointer left the page, so nothing is hovered. */
   releasePointer(): void {
     if (this.#destroyed)
       return
-    if (this.#hoveredId !== null) {
-      this.#hoveredId = null
-      this.render()
-    }
-    if (this.#activation.status !== 'active')
-      return
-    this.#deps.activator.releasePointer()
-  }
-
-  #candidateAt(clientX: number, clientY: number): string | null {
-    for (const [id, candidate] of this.#candidates) {
-      if (this.#pointOverCandidate(candidate, clientX, clientY))
-        return id
-    }
-    return null
-  }
-
-  #pointOverCandidate(candidate: ImageCandidate, clientX: number, clientY: number): boolean {
-    const { rect } = candidate
-    const insideRect = clientX >= rect.left
-      && clientX <= rect.right
-      && clientY >= rect.top
-      && clientY <= rect.bottom
-    if (!insideRect)
-      return false
-
-    const doc = candidate.element.ownerDocument
-    if (!candidate.element.isConnected || typeof doc.elementFromPoint !== 'function')
-      return true
-
-    const hit = doc.elementFromPoint(clientX, clientY)
-    if (!hit)
-      return false
-    // Shadow DOM hit-testing reports our overlay host for its buttons. The
-    // host spans the viewport, so treat it as the image under the pointer.
-    if (hit.hasAttribute('data-img-parallax-overlay'))
-      return true
-
-    const target = candidate.rectSource ?? candidate.element
-    if (hit === target || target.contains(hit) || hit.contains(target))
-      return true
-
-    const hitRect = hit.getBoundingClientRect()
-    const hitInsideCandidate = hitRect.left >= rect.left - 4
-      && hitRect.right <= rect.right + 4
-      && hitRect.top >= rect.top - 4
-      && hitRect.bottom <= rect.bottom + 4
-    if (!hitInsideCandidate)
-      return false
-
-    if (hit.tagName === 'IMG' || hit.tagName === 'PICTURE' || hit.tagName === 'VIDEO')
-      return true
-    if (hit.tagName === 'A') {
-      const href = hit.getAttribute('href') ?? ''
-      const label = hit.getAttribute('aria-label')?.toLowerCase() ?? ''
-      return hit.contains(candidate.element)
-        || candidate.element.contains(hit)
-        || /\/photos?\//.test(href)
-        || label.includes('media')
-    }
-
-    const mediaParent = candidate.element.parentElement
-    return mediaParent !== null && (mediaParent.contains(hit) || hit.contains(mediaParent))
+    this.#pointer = null
+    if (this.#activation.status === 'active')
+      this.#deps.activator.releasePointer()
+    this.#cancelHide()
+    this.#setHover(null)
   }
 
   handleRuntimeError(message: string): void {
@@ -295,7 +174,6 @@ export class ContentSession {
     const { status, activeId } = this.#activation
     if (activeId === null || (status !== 'loading' && status !== 'active'))
       return
-    this.#hoveredId = null
     this.#dispatch({ type: 'cancel', id: activeId })
   }
 
@@ -303,13 +181,98 @@ export class ContentSession {
     if (this.#destroyed)
       return
     this.#destroyed = true
+    this.#cancelHide()
     this.#deps.activator.destroy()
     this.#deps.overlay.destroy()
+  }
+
+  /** The modal owns all interaction while it is open, so the button stays out of its way. */
+  #modalOpen(): boolean {
+    return this.#activation.status === 'loading' || this.#activation.status === 'active'
+  }
+
+  #resolveHover(): void {
+    const pointer = this.#pointer
+    if (pointer === null || !this.#settings.enabled) {
+      this.#cancelHide()
+      this.#setHover(null)
+      return
+    }
+    const hit = this.#deps.hitTest(pointer.x, pointer.y, this.#settings)
+    if (hit.type === 'image') {
+      this.#cancelHide()
+      this.#setHover(this.#locate(hit.candidate))
+      return
+    }
+    // On the button, or just off the image: the button keeps the image it was
+    // shown for. Off the image, only for a moment.
+    const held = this.#hover
+      ? this.#locate({ ...this.#hover.candidate, rect: readElementRect(this.#hover.candidate.element) })
+      : null
+    if (hit.type === 'own' || held === null)
+      this.#cancelHide()
+    else
+      this.#scheduleHide()
+    this.#setHover(held)
+  }
+
+  #locate(candidate: ImageCandidate): Hover | null {
+    const anchor = this.#deps.readAnchor(candidate)
+    return anchor ? { candidate, anchor } : null
+  }
+
+  #scheduleHide(): void {
+    if (this.#hideTimer !== null)
+      return
+    this.#hideTimer = setTimeout(() => {
+      this.#hideTimer = null
+      this.#setHover(null)
+    }, HIDE_GRACE_MS)
+  }
+
+  #cancelHide(): void {
+    if (this.#hideTimer === null)
+      return
+    clearTimeout(this.#hideTimer)
+    this.#hideTimer = null
+  }
+
+  #setHover(next: Hover | null): void {
+    const previous = this.#hover
+    this.#hover = next
+    if (next !== null)
+      this.#scheduleFollow()
+    if (!sameHover(previous, next))
+      this.render()
+  }
+
+  /**
+   * While a button is showing, check each frame that its image is still where
+   * it was. Scrolling, animations and layout shifts move images without any
+   * pointer event; when that happens, hit-test again.
+   */
+  #scheduleFollow(): void {
+    if (this.#followScheduled)
+      return
+    this.#followScheduled = true
+    this.#deps.requestFrame(() => {
+      this.#followScheduled = false
+      const hover = this.#hover
+      if (this.#destroyed || hover === null || this.#modalOpen())
+        return
+      const { element, rect } = hover.candidate
+      if (element.isConnected && sameRect(readElementRect(element), rect))
+        this.#scheduleFollow()
+      else
+        this.#resolveHover()
+    })
   }
 
   #start(candidate: ImageCandidate): void {
     const started = reduceActivation(this.#activation, { type: 'start', id: candidate.id })
     this.#activation = started
+    this.#active = candidate
+    this.#cancelHide()
     this.render()
     const requestId = started.requestId
     void this.#run(candidate, requestId)
@@ -329,11 +292,9 @@ export class ContentSession {
     }
   }
 
-  #deactivate(expectedId?: string): void {
+  #deactivate(): void {
     const activeId = this.#activation.activeId
     if (activeId === null)
-      return
-    if (expectedId !== undefined && expectedId !== activeId)
       return
     this.#deps.activator.hide()
     this.#dispatch({ type: 'cancel', id: activeId })
@@ -343,18 +304,31 @@ export class ContentSession {
     const next = reduceActivation(this.#activation, event)
     if (next === this.#activation)
       return
+    const wasOpen = this.#modalOpen()
     this.#activation = next
+    if (this.#modalOpen()) {
+      this.render()
+      return
+    }
+    this.#active = null
+    // The modal covered the page; find out afresh what the pointer is on now.
+    if (wasOpen) {
+      this.#hover = null
+      this.#resolveHover()
+    }
     this.render()
   }
 
   render(): void {
     if (this.#destroyed)
       return
-    this.#deps.overlay.render(toOverlayItems(
-      Array.from(this.#candidates.values()),
-      this.#activation,
-      this.#deps.getViewport(),
-      this.#hoveredId,
-    ))
+    this.#deps.overlay.render(this.#button())
+  }
+
+  #button(): ButtonPosition | null {
+    if (this.#hover === null || this.#modalOpen())
+      return null
+    const placement = placeButton(this.#hover.anchor, this.#deps.getViewport())
+    return placement.visible ? { x: placement.x, y: placement.y } : null
   }
 }

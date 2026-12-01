@@ -392,7 +392,7 @@ export function createIframeActivator(
       return
     }
     if (message.type === 'parallax:status' && pending && pending.id === message.activationId) {
-      // Status is intentionally not surfaced through the activator; the button
+      // Status is intentionally not surfaced through the activator; the modal
       // already shows a loading state. Keeping the event typed avoids an
       // unhandled message branch.
     }

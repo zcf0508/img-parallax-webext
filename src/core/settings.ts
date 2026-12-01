@@ -102,9 +102,3 @@ export function effectSettingsEqual(a: ExtensionSettings, b: ExtensionSettings):
     && a.cdnBaseUrl === b.cdnBaseUrl
     && a.useCdn === b.useCdn
 }
-
-export function scanSettingsEqual(a: ExtensionSettings, b: ExtensionSettings): boolean {
-  return a.enabled === b.enabled
-    && a.minImageWidth === b.minImageWidth
-    && a.minImageHeight === b.minImageHeight
-}

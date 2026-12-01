@@ -2,7 +2,7 @@ import type { Rect } from './types'
 
 /**
  * Intersect two viewport-space rectangles. Returns null when the rectangles
- * do not overlap, which is what hidden carousel slides and clipped images do.
+ * do not overlap.
  */
 export function intersectRect(a: Rect, b: Rect): Rect | null {
   const left = Math.max(a.left, b.left)
@@ -21,6 +21,16 @@ export function intersectRect(a: Rect, b: Rect): Rect | null {
   }
 }
 
-export function isVisibleWithin(rect: Rect, clips: readonly Rect[]): boolean {
-  return clips.every(clip => intersectRect(rect, clip) !== null)
+/**
+ * The part of `rect` left after every clipping ancestor has cut it, or null
+ * when nothing is left.
+ */
+export function clipRect(rect: Rect, clips: readonly Rect[]): Rect | null {
+  let visible: Rect | null = rect
+  for (const clip of clips) {
+    visible = intersectRect(visible, clip)
+    if (visible === null)
+      return null
+  }
+  return visible
 }

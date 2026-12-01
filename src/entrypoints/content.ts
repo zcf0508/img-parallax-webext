@@ -1,11 +1,11 @@
 import { defineContentScript } from '#imports'
 import type { ExtensionSettings } from '../core/types'
-import { DEFAULT_SETTINGS, scanSettingsEqual } from '../core/settings'
+import { DEFAULT_SETTINGS } from '../core/settings'
 import { loadSettings, watchSettings } from '../core/settings-store'
 import { createOverlay } from '../content/overlay'
 import { createIframeActivator } from '../content/iframe-activator'
 import { ContentSession } from '../content/content-session'
-import { collectImageCandidates } from '../content/scan'
+import { findImageAt, readAnchorRect } from '../content/hit-test'
 import { extensionUrl } from '../utils/extension-url'
 
 export default defineContentScript({
@@ -24,14 +24,10 @@ export default defineContentScript({
     }
 
     let session: ContentSession | null = null
-    let scanFrame: number | null = null
-    let rectFrame: number | null = null
-    let mutationTimer: number | null = null
-    const watchedImages = new WeakSet<HTMLImageElement>()
 
     const overlay = createOverlay(document, {
-      onToggle(id) {
-        session?.toggle(id)
+      onToggle() {
+        session?.toggle()
       },
     })
     const activator = createIframeActivator(document, extensionUrl('/parallax.html'), {
@@ -54,145 +50,56 @@ export default defineContentScript({
       notify(message) {
         overlay.setToast(message)
       },
+      hitTest: (clientX, clientY, current) => findImageAt(document, clientX, clientY, current),
+      readAnchor: candidate => readAnchorRect(candidate.element),
+      requestFrame(callback) {
+        ctx.requestAnimationFrame(callback)
+      },
     })
 
-    function scan(): void {
-      if (!ctx.isValid || !session)
-        return
-      if (!settings.enabled) {
-        session.setCandidates([])
-        return
-      }
-      session.setCandidates(collectImageCandidates(document, settings))
-      watchPendingImages()
+    function trackPointer(event: PointerEvent): void {
+      session?.pointer(event.clientX, event.clientY)
     }
 
-    function watchPendingImages(): void {
-      for (const img of Array.from(document.querySelectorAll('img'))) {
-        if (watchedImages.has(img))
-          continue
-        watchedImages.add(img)
-        if (img.complete && img.naturalWidth > 0)
-          continue
-        ctx.addEventListener(img, 'load', scheduleScan, { once: true })
-        ctx.addEventListener(img, 'error', scheduleScan, { once: true })
-        if (img.complete)
-          scheduleScan()
-      }
+    function refresh(): void {
+      session?.refresh()
     }
 
-    function scheduleScan(): void {
-      if (scanFrame !== null || !ctx.isValid)
-        return
-      scanFrame = ctx.requestAnimationFrame(() => {
-        scanFrame = null
-        scan()
-      })
+    function releasePointer(): void {
+      session?.releasePointer()
     }
-
-    function scheduleRects(): void {
-      if (rectFrame !== null || !ctx.isValid)
-        return
-      rectFrame = ctx.requestAnimationFrame(() => {
-        rectFrame = null
-        session?.refreshRects()
-      })
-    }
-
-    function scheduleScanSoon(): void {
-      if (mutationTimer !== null)
-        return
-      mutationTimer = ctx.setTimeout(() => {
-        mutationTimer = null
-        scheduleScan()
-      }, 120)
-    }
-
-    const observer = new MutationObserver(() => scheduleScanSoon())
-    if (document.documentElement) {
-      observer.observe(document.documentElement, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ['src', 'srcset', 'sizes', 'style', 'class', 'hidden', 'width', 'height', 'role', 'aria-hidden'],
-      })
-    }
-
-    const resizeObserver = typeof ResizeObserver === 'undefined'
-      ? null
-      : new ResizeObserver(() => scheduleScan())
-    if (resizeObserver && document.documentElement)
-      resizeObserver.observe(document.documentElement)
 
     const unwatch = watchSettings((next) => {
-      const previous = settings
       settings = next
       session?.setSettings(next)
-      if (!next.enabled) {
-        session?.setCandidates([])
-        return
-      }
-      if (!previous.enabled || !scanSettingsEqual(previous, next))
-        scheduleScan()
-      else
-        scheduleRects()
     })
 
-    ctx.addEventListener(window, 'scroll', () => {
-      scheduleRects()
-      // X and other virtualized timelines reveal new images while scrolling
-      // without always emitting a useful mutation. Rescan (throttled) so those
-      // images enter the candidate set too.
-      scheduleScanSoon()
-      session?.releasePointer()
-    }, { passive: true, capture: true })
-    ctx.addEventListener(window, 'resize', scheduleScan, { passive: true })
-    ctx.addEventListener(window, 'load', scheduleScan, { once: true, passive: true })
-    ctx.addEventListener(window, 'pointermove', (event) => {
-      session?.pointer(event.clientX, event.clientY)
-    }, { passive: true, capture: true })
-    ctx.addEventListener(window, 'pointerup', () => {
-      session?.releasePointer()
-    }, { passive: true })
-    ctx.addEventListener(window, 'pointercancel', () => {
-      session?.releasePointer()
-    }, { passive: true })
-    ctx.addEventListener(window, 'blur', () => {
-      session?.releasePointer()
-    })
-    ctx.addEventListener(document, 'pointerleave', () => {
-      session?.releasePointer()
-    }, { passive: true })
+    ctx.addEventListener(window, 'pointermove', trackPointer, { passive: true, capture: true })
+    // The browser sends no pointermove when the page moves under a resting
+    // pointer (scroll, new content), but it does send pointerover.
+    ctx.addEventListener(window, 'pointerover', trackPointer, { passive: true, capture: true })
+    ctx.addEventListener(window, 'scroll', refresh, { passive: true, capture: true })
+    ctx.addEventListener(window, 'resize', refresh, { passive: true })
     ctx.addEventListener(document, 'load', (event) => {
       if (event.target instanceof HTMLImageElement)
-        scheduleScan()
+        refresh()
     }, { capture: true })
+    // A lifted finger or pen is no longer over anything; a mouse still is.
+    ctx.addEventListener(window, 'pointerup', (event) => {
+      if (event.pointerType !== 'mouse')
+        releasePointer()
+    }, { passive: true })
+    ctx.addEventListener(window, 'pointercancel', releasePointer, { passive: true })
+    ctx.addEventListener(window, 'blur', releasePointer)
+    ctx.addEventListener(document, 'pointerleave', releasePointer, { passive: true })
     ctx.addEventListener(document, 'visibilitychange', () => {
-      if (document.visibilityState === 'visible')
-        scheduleScan()
-      else
-        session?.releasePointer()
+      if (document.visibilityState !== 'visible')
+        releasePointer()
     })
 
     ctx.onInvalidated(() => {
       unwatch()
-      observer.disconnect()
-      resizeObserver?.disconnect()
-      if (mutationTimer !== null)
-        clearTimeout(mutationTimer)
-      if (scanFrame !== null)
-        cancelAnimationFrame(scanFrame)
-      if (rectFrame !== null)
-        cancelAnimationFrame(rectFrame)
       session?.destroy()
     })
-
-    scan()
-    // Images on virtualized pages can finish decoding after document_idle and
-    // without a DOM mutation. Give them a few bounded retries.
-    ctx.setTimeout(scheduleScan, 500)
-    ctx.setTimeout(scheduleScan, 1_500)
-    ctx.setTimeout(scheduleScan, 3_000)
-    ctx.setTimeout(scheduleScan, 6_000)
   },
 })
