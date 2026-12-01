@@ -6,5 +6,5 @@ export default defineConfig({
   push: true,
   noGitCheck: false,
   files: ['package.json'],
-  execute: 'pnpm run compile && pnpm run test:run',
+  execute: 'pnpm run release:verify',
 })

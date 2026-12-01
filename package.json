@@ -20,6 +20,7 @@
     "release:patch": "bumpp --release patch",
     "release:minor": "bumpp --release minor",
     "release:major": "bumpp --release major",
+    "release:verify": "pnpm run compile && pnpm run test:run",
     "postinstall": "node scripts/sync-vendor.mjs && wxt prepare"
   },
   "devDependencies": {
