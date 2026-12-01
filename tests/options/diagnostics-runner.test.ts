@@ -58,6 +58,28 @@ describe('runDiagnostics', () => {
     expect(events.at(-1)?.type).toBe('finish')
   })
 
+  it('passes the selected CDN settings to the runtime loader', async () => {
+    const loadRuntime = vi.fn(async (_model: ModelChoice, _cdnBaseUrl: string, _useCdn: boolean) => ({
+      supported: true,
+      detail: 'CDN 模型已加载',
+    }))
+    await runDiagnostics(
+      deps({ loadRuntime }),
+      'depth-anything',
+      'https://models.example.com/base/',
+      true,
+      () => {},
+      clock().now,
+    )
+
+    expect(loadRuntime).toHaveBeenCalledWith(
+      'depth-anything',
+      'https://models.example.com/base/',
+      true,
+      expect.any(Function),
+    )
+  })
+
   it('checks WASM but skips model loading when WebGPU is unavailable', async () => {
     const loadRuntime = vi.fn()
     const report = await runDiagnostics(

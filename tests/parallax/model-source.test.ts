@@ -78,6 +78,18 @@ describe('prepareVendorModel', () => {
     expect(preload).toHaveBeenNthCalledWith(2, 'fastdepth')
   })
 
+  it('falls back to the same packaged model when the CDN fails', async () => {
+    const preload = vi.fn(async (option?: unknown) => {
+      if (typeof option === 'object')
+        throw new Error('CDN offline')
+    })
+    const fake = vendor({ preload })
+    const prepared = await prepareVendorModel(fake, { model: 'depth-anything', cdnBaseUrl: CDN, useCdn: true })
+    expect(prepared.source).toBe('builtin-fallback')
+    expect(prepared.option).toBe('depth-anything')
+    expect(preload).toHaveBeenNthCalledWith(2, 'depth-anything')
+  })
+
   it('throws a combined error when both CDN and packaged models fail', async () => {
     const fake = vendor({
       preload: vi.fn(async () => {
