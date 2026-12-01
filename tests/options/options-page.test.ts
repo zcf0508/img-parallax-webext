@@ -72,5 +72,22 @@ describe('options page CDN controls', () => {
       expect(stored[SETTINGS_KEY]).toMatchObject({ cdnBaseUrl: DEFAULT_CDN_BASE_URL })
     })
     expect(base.value).toBe(DEFAULT_CDN_BASE_URL)
+
+    const defocus = document.querySelector<HTMLInputElement>('#defocus')
+    const refocus = document.querySelector<HTMLInputElement>('#refocus')
+    expect(defocus?.value).toBe('0.4')
+    expect(refocus?.checked).toBe(true)
+
+    if (!defocus || !refocus)
+      throw new Error('Missing depth-of-field controls')
+
+    defocus.value = '0.65'
+    defocus.dispatchEvent(new Event('input'))
+    refocus.checked = false
+    refocus.dispatchEvent(new Event('change'))
+    await vi.waitFor(async () => {
+      const stored = await fakeBrowser.storage.local.get(SETTINGS_KEY)
+      expect(stored[SETTINGS_KEY]).toMatchObject({ defocus: 0.65, refocus: false })
+    })
   })
 })

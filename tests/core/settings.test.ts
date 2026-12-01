@@ -24,6 +24,8 @@ describe('normalizeSettings', () => {
       minImageHeight: 200,
       strength: 0.05,
       smoothing: 300,
+      defocus: 0.6,
+      refocus: false,
       model: 'depth-anything',
       cdnBaseUrl: 'https://models.example.com/base/',
       useCdn: true,
@@ -33,6 +35,8 @@ describe('normalizeSettings', () => {
       minImageHeight: 200,
       strength: 0.05,
       smoothing: 300,
+      defocus: 0.6,
+      refocus: false,
       model: 'depth-anything',
       cdnBaseUrl: 'https://models.example.com/base/',
       useCdn: true,
@@ -53,6 +57,8 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ smoothing: -10 }).smoothing).toBe(SETTINGS_LIMITS.smoothing.min)
     expect(normalizeSettings({ smoothing: 5000 }).smoothing).toBe(SETTINGS_LIMITS.smoothing.max)
     expect(normalizeSettings({ smoothing: 123.7 }).smoothing).toBe(124)
+    expect(normalizeSettings({ defocus: -1 }).defocus).toBe(SETTINGS_LIMITS.defocus.min)
+    expect(normalizeSettings({ defocus: 2 }).defocus).toBe(SETTINGS_LIMITS.defocus.max)
   })
 
   it('normalizes the CDN address and rejects unsafe protocols', () => {
@@ -67,6 +73,7 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ minImageWidth: Number.NaN }).minImageWidth).toBe(DEFAULT_SETTINGS.minImageWidth)
     expect(normalizeSettings({ strength: Number.POSITIVE_INFINITY }).strength).toBe(DEFAULT_SETTINGS.strength)
     expect(normalizeSettings({ smoothing: '300' }).smoothing).toBe(DEFAULT_SETTINGS.smoothing)
+    expect(normalizeSettings({ refocus: 'yes' }).refocus).toBe(DEFAULT_SETTINGS.refocus)
   })
 })
 
@@ -90,6 +97,8 @@ describe('settings equality helpers', () => {
     const base = makeBase()
     expect(effectSettingsEqual(base, { ...base, minImageWidth: 400 })).toBe(true)
     expect(effectSettingsEqual(base, { ...base, strength: 0.08 })).toBe(false)
+    expect(effectSettingsEqual(base, { ...base, defocus: 0.2 })).toBe(false)
+    expect(effectSettingsEqual(base, { ...base, refocus: false })).toBe(false)
     expect(effectSettingsEqual(base, { ...base, useCdn: true })).toBe(false)
     expect(effectSettingsEqual(base, { ...base, cdnBaseUrl: 'https://models.example.com/' })).toBe(false)
     expect(scanSettingsEqual(base, { ...base, strength: 0.08 })).toBe(true)

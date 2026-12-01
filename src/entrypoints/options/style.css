@@ -169,6 +169,22 @@ h2 {
   line-height: 1.45;
 }
 
+.checkbox {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.checkbox input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 input[type="number"],
 input[type="url"],
 select {

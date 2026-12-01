@@ -186,6 +186,8 @@ export function createIframeActivator(
       boxShadow: current.candidate.boxShadow,
       strength: current.settings.strength,
       smoothing: current.settings.smoothing,
+      defocus: current.settings.defocus,
+      refocus: current.settings.refocus,
       model: current.settings.model,
       cdnBaseUrl: current.settings.cdnBaseUrl,
       useCdn: current.settings.useCdn,

@@ -12,6 +12,8 @@ export interface ParallaxInitMessage {
   readonly boxShadow: string
   readonly strength: number
   readonly smoothing: number
+  readonly defocus: number
+  readonly refocus: boolean
   readonly model: ModelChoice
   readonly cdnBaseUrl: string
   readonly useCdn: boolean
@@ -85,6 +87,8 @@ export function isParallaxCommand(value: unknown): value is ParallaxCommand {
         && isString(value.boxShadow)
         && isFiniteNumber(value.strength)
         && isFiniteNumber(value.smoothing)
+        && isFiniteNumber(value.defocus)
+        && typeof value.refocus === 'boolean'
         && isModelChoice(value.model)
         && isString(value.cdnBaseUrl)
         && typeof value.useCdn === 'boolean'

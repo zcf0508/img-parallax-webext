@@ -63,6 +63,19 @@
               <input id="smoothing" type="range" min="0" max="1000" step="10" />
               <small>数值越大，跟随指针越柔和。</small>
             </label>
+            <label class="field">
+              <span>失焦强度 <output id="defocus-value" for="defocus"></output></span>
+              <input id="defocus" type="range" min="0" max="1" step="0.01" />
+              <small>指针附近的深度保持清晰，其余区域按深度模糊；0 为关闭。</small>
+            </label>
+            <div class="field field-wide">
+              <span>指针离开后重新对焦</span>
+              <label class="checkbox">
+                <input id="refocus" type="checkbox" />
+                开启
+              </label>
+              <small>指针不在图片上时恢复整张图片的清晰度，避免画面一直处于失焦状态。</small>
+            </div>
             <label class="field field-wide">
               <span>深度模型</span>
               <select id="model">

@@ -76,6 +76,8 @@ function config(overrides: Partial<ParallaxInitMessage> = {}): ParallaxInitMessa
     boxShadow: '0 0 10px black',
     strength: 0.035,
     smoothing: 150,
+    defocus: 0.4,
+    refocus: true,
     model: 'fastdepth',
     cdnBaseUrl: 'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.0/',
     useCdn: false,
@@ -109,6 +111,8 @@ describe('ParallaxRuntime', () => {
     expect(element?.attributes.has('model')).toBe(false)
     expect(element?.attributes.get('strength')).toBe('0.035')
     expect(element?.attributes.get('smoothing')).toBe('150')
+    expect(element?.attributes.get('defocus')).toBe('0.4')
+    expect(element?.attributes.has('refocus')).toBe(true)
     expect(element?.attributes.get('alt')).toBe('A photo')
     expect(element?.attributes.get('src')).toBe('blob:test')
     expect(element?.style).toEqual({

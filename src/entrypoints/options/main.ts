@@ -25,6 +25,9 @@ const strength = mustQuery<HTMLInputElement>('#strength')
 const strengthValue = mustQuery<HTMLOutputElement>('#strength-value')
 const smoothing = mustQuery<HTMLInputElement>('#smoothing')
 const smoothingValue = mustQuery<HTMLOutputElement>('#smoothing-value')
+const defocus = mustQuery<HTMLInputElement>('#defocus')
+const defocusValue = mustQuery<HTMLOutputElement>('#defocus-value')
+const refocus = mustQuery<HTMLInputElement>('#refocus')
 const model = mustQuery<HTMLSelectElement>('#model')
 const useCdn = mustQuery<HTMLInputElement>('#use-cdn')
 const cdnBase = mustQuery<HTMLInputElement>('#cdn-base')
@@ -59,8 +62,10 @@ function setSaveStatus(message: string, tone: 'ok' | 'error' = 'ok'): void {
 function updateOutputs(): void {
   const strengthNumber = Number.isFinite(strength.valueAsNumber) ? strength.valueAsNumber : current.strength
   const smoothingNumber = Number.isFinite(smoothing.valueAsNumber) ? smoothing.valueAsNumber : current.smoothing
+  const defocusNumber = Number.isFinite(defocus.valueAsNumber) ? defocus.valueAsNumber : current.defocus
   strengthValue.textContent = `${(strengthNumber * 100).toFixed(1)}%`
   smoothingValue.textContent = `${Math.round(smoothingNumber)} ms`
+  defocusValue.textContent = `${Math.round(defocusNumber * 100)}%`
 }
 
 function applyForm(settings: ExtensionSettings): void {
@@ -69,6 +74,8 @@ function applyForm(settings: ExtensionSettings): void {
   minHeight.value = String(settings.minImageHeight)
   strength.value = String(settings.strength)
   smoothing.value = String(settings.smoothing)
+  defocus.value = String(settings.defocus)
+  refocus.checked = settings.refocus
   model.value = settings.model
   useCdn.checked = settings.useCdn
   cdnBase.value = settings.cdnBaseUrl
@@ -85,6 +92,8 @@ function readPatch(): Record<string, unknown> {
     minImageHeight: numberOr(minHeight.valueAsNumber, current.minImageHeight),
     strength: numberOr(strength.valueAsNumber, current.strength),
     smoothing: numberOr(smoothing.valueAsNumber, current.smoothing),
+    defocus: numberOr(defocus.valueAsNumber, current.defocus),
+    refocus: refocus.checked,
     model: isModelChoice(modelValue) ? modelValue : current.model,
     useCdn: useCdn.checked,
     cdnBaseUrl: cdnBase.value,
@@ -159,6 +168,13 @@ function bind(): void {
   })
   smoothing.addEventListener('input', () => {
     updateOutputs()
+    queueSave(readPatch())
+  })
+  defocus.addEventListener('input', () => {
+    updateOutputs()
+    queueSave(readPatch())
+  })
+  refocus.addEventListener('change', () => {
     queueSave(readPatch())
   })
   model.addEventListener('change', () => {

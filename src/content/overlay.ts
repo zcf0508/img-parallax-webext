@@ -73,8 +73,10 @@ const STYLE = /* css */ `
   }
   .icon svg { width: 16px; height: 16px; display: block; }
   .spinner {
-    width: 14px;
-    height: 14px;
+    display: block;
+    box-sizing: border-box;
+    width: 16px;
+    height: 16px;
     border: 2px solid rgba(255, 255, 255, 0.32);
     border-top-color: #f8fafc;
     border-radius: 50%;

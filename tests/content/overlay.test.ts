@@ -75,6 +75,18 @@ describe('createOverlay', () => {
     expect(buttonFor('image-1')?.title).toBe('跨域限制')
   })
 
+  it('renders a square, circular spinner while loading', () => {
+    overlay.render([item({ state: 'loading' })])
+    const spinner = buttonFor('image-1')?.querySelector<HTMLElement>('.spinner')
+    expect(spinner).not.toBeNull()
+    const style = getComputedStyle(spinner as HTMLElement)
+    expect(style.display).toBe('block')
+    expect(style.width).toBe('16px')
+    expect(style.height).toBe('16px')
+    expect(style.boxSizing).toBe('border-box')
+    expect(style.borderRadius).toBe('50%')
+  })
+
   it('removes buttons for images that are no longer present', () => {
     overlay.render([item()])
     overlay.render([])

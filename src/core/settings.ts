@@ -8,14 +8,17 @@ export const SETTINGS_LIMITS = {
   minImageHeight: { min: 60, max: 600 },
   strength: { min: 0.01, max: 0.1 },
   smoothing: { min: 0, max: 1000 },
+  defocus: { min: 0, max: 1 },
 } as const
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
   enabled: true,
   minImageWidth: 160,
   minImageHeight: 120,
-  strength: 0.035,
-  smoothing: 150,
+  strength: 0.03,
+  smoothing: 300,
+  defocus: 0.4,
+  refocus: true,
   model: 'fastdepth',
   cdnBaseUrl: DEFAULT_CDN_BASE_URL,
   useCdn: false,
@@ -71,6 +74,14 @@ export function normalizeSettings(value: unknown): ExtensionSettings {
       SETTINGS_LIMITS.smoothing.max,
       true,
     ),
+    defocus: clampNumber(
+      source.defocus,
+      DEFAULT_SETTINGS.defocus,
+      SETTINGS_LIMITS.defocus.min,
+      SETTINGS_LIMITS.defocus.max,
+      false,
+    ),
+    refocus: typeof source.refocus === 'boolean' ? source.refocus : DEFAULT_SETTINGS.refocus,
     model: isModelChoice(source.model) ? source.model : DEFAULT_SETTINGS.model,
     cdnBaseUrl: normalizeCdnBaseUrl(source.cdnBaseUrl),
     useCdn: typeof source.useCdn === 'boolean' ? source.useCdn : DEFAULT_SETTINGS.useCdn,
@@ -85,6 +96,8 @@ export function mergeSettings(current: ExtensionSettings, patch: unknown): Exten
 export function effectSettingsEqual(a: ExtensionSettings, b: ExtensionSettings): boolean {
   return a.strength === b.strength
     && a.smoothing === b.smoothing
+    && a.defocus === b.defocus
+    && a.refocus === b.refocus
     && a.model === b.model
     && a.cdnBaseUrl === b.cdnBaseUrl
     && a.useCdn === b.useCdn

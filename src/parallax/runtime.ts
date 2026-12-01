@@ -93,6 +93,11 @@ export class ParallaxRuntime {
     element.setAttribute('idle', 'none')
     element.setAttribute('strength', String(config.strength))
     element.setAttribute('smoothing', String(config.smoothing))
+    element.setAttribute('defocus', String(config.defocus))
+    if (config.refocus)
+      element.setAttribute('refocus', '')
+    else
+      element.removeAttribute('refocus')
     element.setAttribute('alt', config.alt)
     this.#deps.factory.append(element)
     this.#element = element

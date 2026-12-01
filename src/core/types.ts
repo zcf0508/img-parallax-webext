@@ -20,6 +20,8 @@ export interface ExtensionSettings {
   readonly minImageHeight: number
   readonly strength: number
   readonly smoothing: number
+  readonly defocus: number
+  readonly refocus: boolean
   readonly model: ModelChoice
   readonly cdnBaseUrl: string
   readonly useCdn: boolean

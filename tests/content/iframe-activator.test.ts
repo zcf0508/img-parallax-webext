@@ -102,7 +102,9 @@ describe('createIframeActivator', () => {
       type: 'parallax:init',
       imageUrl: 'https://example.com/photo.jpg',
       objectFit: 'cover',
-      strength: 0.035,
+      strength: 0.03,
+      defocus: 0.4,
+      refocus: true,
     })
     expect(sent[0]?.instanceId).toBe('test-instance')
 

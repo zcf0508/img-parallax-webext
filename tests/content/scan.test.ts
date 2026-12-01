@@ -10,6 +10,7 @@ function addImage(options: {
   rect?: ReturnType<typeof makeRect>
   style?: string
   attributes?: Record<string, string>
+  parent?: HTMLElement
 } = {}): HTMLImageElement {
   const img = document.createElement('img')
   img.src = options.src ?? 'https://example.com/photo.jpg'
@@ -21,7 +22,8 @@ function addImage(options: {
   for (const [name, value] of Object.entries(options.attributes ?? {}))
     img.setAttribute(name, value)
   vi.spyOn(img, 'getBoundingClientRect').mockReturnValue((options.rect ?? makeRect()) as DOMRect)
-  document.body.append(img)
+  const parent = options.parent ?? document.body
+  parent.append(img)
   return img
 }
 
@@ -51,12 +53,45 @@ describe('collectImageCandidates', () => {
 
   it('skips hidden, small, low-resolution, decorative and extension images', () => {
     addImage({ style: 'display:none' })
+    addImage({ style: 'opacity:0' })
     addImage({ rect: makeRect({ width: 100, height: 100 }) })
     addImage({ naturalWidth: 32, naturalHeight: 32 })
     addImage({ attributes: { 'aria-hidden': 'true' } })
     addImage({ src: 'chrome-extension://abc/icon.png' })
 
     expect(collectImageCandidates(document, makeSettings())).toEqual([])
+  })
+
+  it('skips images fully clipped by an overflow-hidden carousel', () => {
+    const carousel = document.createElement('div')
+    carousel.style.overflow = 'hidden'
+    vi.spyOn(carousel, 'getBoundingClientRect').mockReturnValue(
+      makeRect({ left: 0, top: 0, width: 400, height: 300 }) as DOMRect,
+    )
+    document.body.append(carousel)
+
+    addImage({
+      parent: carousel,
+      rect: makeRect({ left: 500, top: 0, width: 400, height: 300 }),
+    })
+
+    expect(collectImageCandidates(document, makeSettings())).toEqual([])
+  })
+
+  it('keeps an image that is visible inside an overflow-hidden container', () => {
+    const carousel = document.createElement('div')
+    carousel.style.overflow = 'hidden'
+    vi.spyOn(carousel, 'getBoundingClientRect').mockReturnValue(
+      makeRect({ left: 0, top: 0, width: 400, height: 300 }) as DOMRect,
+    )
+    document.body.append(carousel)
+
+    addImage({
+      parent: carousel,
+      rect: makeRect({ left: 0, top: 0, width: 400, height: 300 }),
+    })
+
+    expect(collectImageCandidates(document, makeSettings())).toHaveLength(1)
   })
 
   it('keeps ids stable across repeated scans', () => {

@@ -1,5 +1,6 @@
 import type { ExtensionSettings, ImageCandidate, Rect } from '../core/types'
 import { evaluateImage } from '../core/eligibility'
+import { isVisibleWithin } from '../core/visibility'
 
 const ids = new WeakMap<HTMLImageElement, string>()
 let nextId = 1
@@ -14,7 +15,7 @@ export function imageId(element: HTMLImageElement): string {
   return id
 }
 
-export function readImageRect(element: HTMLImageElement): Rect {
+function readRect(element: Element): Rect {
   const rect = element.getBoundingClientRect()
   const width = Number.isFinite(rect.width) ? rect.width : 0
   const height = Number.isFinite(rect.height) ? rect.height : 0
@@ -26,6 +27,54 @@ export function readImageRect(element: HTMLImageElement): Rect {
     width,
     height,
   }
+}
+
+export function readImageRect(element: HTMLImageElement): Rect {
+  return readRect(element)
+}
+
+function clipsOverflow(value: string | undefined): boolean {
+  return value === 'hidden'
+    || value === 'clip'
+    || value === 'auto'
+    || value === 'scroll'
+}
+
+/**
+ * Images inside overflow-hidden carousels can still have a viewport-intersecting
+ * bounding box while being completely clipped by an ancestor. Walk the ancestor
+ * chain once for clipping boxes and hidden subtrees.
+ */
+function readAncestorVisibility(element: HTMLElement, view: Window | null): { clips: Rect[]; hidden: boolean } {
+  const clips: Rect[] = []
+  let hidden = false
+  let ancestor = element.parentElement
+  while (ancestor) {
+    const style = view?.getComputedStyle(ancestor)
+    if (style) {
+      const opacity = Number.parseFloat(style.opacity)
+      if (
+        style.display === 'none'
+        || style.visibility === 'hidden'
+        || style.visibility === 'collapse'
+        || style.contentVisibility === 'hidden'
+        || (Number.isFinite(opacity) && opacity <= 0)
+      ) {
+        hidden = true
+      }
+      const overflowX = style.overflowX || style.overflow
+      const overflowY = style.overflowY || style.overflow
+      if (
+        clipsOverflow(overflowX)
+        || clipsOverflow(overflowY)
+        || style.contain.includes('paint')
+      ) {
+        clips.push(readRect(ancestor))
+      }
+    }
+    ancestor = ancestor.parentElement
+  }
+  return { clips, hidden }
 }
 
 function isExtensionOwned(src: string): boolean {
@@ -42,11 +91,16 @@ export function collectImageCandidates(doc: Document, settings: ExtensionSetting
     const rect = readImageRect(element)
     const style = view?.getComputedStyle(element)
     const src = element.currentSrc || element.src
+    const opacity = style ? Number.parseFloat(style.opacity) : 1
+    const ancestry = readAncestorVisibility(element, view)
     const visible = Boolean(style)
       && style?.display !== 'none'
       && style?.visibility !== 'hidden'
+      && (!Number.isFinite(opacity) || opacity > 0)
+      && !ancestry.hidden
       && rect.width > 0
       && rect.height > 0
+      && isVisibleWithin(rect, ancestry.clips)
     const decorative = element.getAttribute('role') === 'presentation'
       || element.getAttribute('aria-hidden') === 'true'
 
