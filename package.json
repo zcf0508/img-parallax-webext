@@ -1,6 +1,6 @@
 {
   "name": "img-parallax-webext",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "Add an on-image parallax toggle to any web page, powered by img-auto-parallax.",
