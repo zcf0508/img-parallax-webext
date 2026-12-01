@@ -1,0 +1,262 @@
+import type { ActivationEvent } from '../core/activation'
+import { INITIAL_ACTIVATION, reduceActivation } from '../core/activation'
+import type { ActivationState, ExtensionSettings, ImageCandidate, OverlayItem, OverlayState, Viewport } from '../core/types'
+import { formatActivationError } from '../core/errors'
+import { placeButton } from '../core/overlay-layout'
+import { effectSettingsEqual } from '../core/settings'
+import { readImageRect } from './scan'
+
+export class ActivationCancelledError extends Error {
+  constructor() {
+    super('Activation cancelled')
+    this.name = 'ActivationCancelledError'
+  }
+}
+
+export interface OverlayPort {
+  render(items: readonly OverlayItem[]): void
+  setToast(message: string | null): void
+  destroy(): void
+}
+
+export interface ActivatorPort {
+  show(candidate: ImageCandidate, settings: ExtensionSettings): Promise<void>
+  hide(): void
+  layout(candidate: ImageCandidate | null): void
+  pointer(candidate: ImageCandidate, clientX: number, clientY: number): void
+  releasePointer(): void
+  destroy(): void
+}
+
+export interface ContentSessionDeps {
+  readonly overlay: OverlayPort
+  readonly activator: ActivatorPort
+  readonly getSettings: () => ExtensionSettings
+  readonly getViewport: () => Viewport
+  readonly notify: (message: string) => void
+}
+
+export function toOverlayItems(
+  candidates: readonly ImageCandidate[],
+  activation: ActivationState,
+  viewport: Viewport,
+): OverlayItem[] {
+  return candidates.map((candidate) => {
+    const isActive = activation.activeId === candidate.id
+    const state: OverlayState = isActive ? activation.status : 'idle'
+    return {
+      id: candidate.id,
+      rect: candidate.rect,
+      state,
+      message: isActive ? activation.message : null,
+      button: placeButton(candidate.rect, viewport),
+    }
+  })
+}
+
+function candidateKey(candidate: ImageCandidate): string {
+  return `${candidate.src}|${candidate.naturalWidth}x${candidate.naturalHeight}`
+}
+
+export class ContentSession {
+  readonly #deps: ContentSessionDeps
+  #candidates = new Map<string, ImageCandidate>()
+  #activation: ActivationState = INITIAL_ACTIVATION
+  #settings: ExtensionSettings
+  #destroyed = false
+
+  constructor(deps: ContentSessionDeps) {
+    this.#deps = deps
+    this.#settings = deps.getSettings()
+  }
+
+  get activation(): ActivationState {
+    return this.#activation
+  }
+
+  setCandidates(candidates: readonly ImageCandidate[]): void {
+    if (this.#destroyed)
+      return
+    const next = new Map(candidates.map(candidate => [candidate.id, candidate]))
+    const activeId = this.#activation.activeId
+    if (activeId !== null) {
+      const previous = this.#candidates.get(activeId)
+      const current = next.get(activeId)
+      if (!previous || !current || candidateKey(previous) !== candidateKey(current))
+        this.#deactivate(activeId)
+    }
+    this.#candidates = next
+    if (!this.#settings.enabled && this.#candidates.size > 0) {
+      this.#candidates = new Map()
+      this.#deactivate()
+    }
+    const active = this.#activation.activeId === null
+      ? null
+      : this.#candidates.get(this.#activation.activeId) ?? null
+    if (active)
+      this.#deps.activator.layout(active)
+    this.render()
+  }
+
+  toggle(id: string): void {
+    if (this.#destroyed || !this.#settings.enabled)
+      return
+    const candidate = this.#candidates.get(id)
+    if (!candidate)
+      return
+    const { status, activeId } = this.#activation
+    if (activeId === id && (status === 'loading' || status === 'active')) {
+      this.#deactivate(id)
+      return
+    }
+    if (activeId !== null)
+      this.#deactivate()
+    this.#start(candidate)
+  }
+
+  setSettings(settings: ExtensionSettings): void {
+    if (this.#destroyed)
+      return
+    const previous = this.#settings
+    this.#settings = settings
+    if (!settings.enabled) {
+      this.#deactivate()
+      this.#candidates = new Map()
+      this.render()
+      return
+    }
+    if (!effectSettingsEqual(previous, settings))
+      this.#deactivate()
+    this.render()
+  }
+
+  layout(): void {
+    if (this.#destroyed)
+      return
+    const activeId = this.#activation.activeId
+    if (activeId === null) {
+      this.render()
+      return
+    }
+    const active = this.#candidates.get(activeId)
+    if (!active) {
+      this.#deactivate(activeId)
+      return
+    }
+    this.#deps.activator.layout(active)
+    this.render()
+  }
+
+  refreshRects(): void {
+    if (this.#destroyed)
+      return
+    let changed = false
+    const next = new Map<string, ImageCandidate>()
+    for (const [id, candidate] of this.#candidates) {
+      const rect = readImageRect(candidate.element)
+      if (
+        rect.left !== candidate.rect.left
+        || rect.top !== candidate.rect.top
+        || rect.width !== candidate.rect.width
+        || rect.height !== candidate.rect.height
+      ) {
+        next.set(id, { ...candidate, rect })
+        changed = true
+      }
+      else {
+        next.set(id, candidate)
+      }
+    }
+    if (changed)
+      this.#candidates = next
+    const activeId = this.#activation.activeId
+    if (activeId !== null) {
+      const active = this.#candidates.get(activeId)
+      if (active)
+        this.#deps.activator.layout(active)
+    }
+    this.render()
+  }
+
+  pointer(clientX: number, clientY: number): void {
+    if (this.#destroyed || this.#activation.status !== 'active')
+      return
+    const activeId = this.#activation.activeId
+    if (activeId === null)
+      return
+    const candidate = this.#candidates.get(activeId)
+    if (candidate)
+      this.#deps.activator.pointer(candidate, clientX, clientY)
+  }
+
+  releasePointer(): void {
+    if (this.#destroyed || this.#activation.status !== 'active')
+      return
+    this.#deps.activator.releasePointer()
+  }
+
+  handleRuntimeError(message: string): void {
+    if (this.#destroyed || this.#activation.status !== 'active')
+      return
+    this.#deactivate()
+    this.#deps.notify(message)
+  }
+
+  destroy(): void {
+    if (this.#destroyed)
+      return
+    this.#destroyed = true
+    this.#deps.activator.destroy()
+    this.#deps.overlay.destroy()
+  }
+
+  #start(candidate: ImageCandidate): void {
+    const started = reduceActivation(this.#activation, { type: 'start', id: candidate.id })
+    this.#activation = started
+    this.render()
+    const requestId = started.requestId
+    void this.#run(candidate, requestId)
+  }
+
+  async #run(candidate: ImageCandidate, requestId: number): Promise<void> {
+    try {
+      await this.#deps.activator.show(candidate, this.#settings)
+      this.#dispatch({ type: 'ready', id: candidate.id, requestId })
+    }
+    catch (error) {
+      if (error instanceof ActivationCancelledError)
+        return
+      const message = formatActivationError(error)
+      this.#dispatch({ type: 'fail', id: candidate.id, requestId, message })
+      this.#deps.notify(message)
+    }
+  }
+
+  #deactivate(expectedId?: string): void {
+    const activeId = this.#activation.activeId
+    if (activeId === null)
+      return
+    if (expectedId !== undefined && expectedId !== activeId)
+      return
+    this.#deps.activator.hide()
+    this.#dispatch({ type: 'cancel', id: activeId })
+  }
+
+  #dispatch(event: ActivationEvent): void {
+    const next = reduceActivation(this.#activation, event)
+    if (next === this.#activation)
+      return
+    this.#activation = next
+    this.render()
+  }
+
+  render(): void {
+    if (this.#destroyed)
+      return
+    this.#deps.overlay.render(toOverlayItems(
+      Array.from(this.#candidates.values()),
+      this.#activation,
+      this.#deps.getViewport(),
+    ))
+  }
+}

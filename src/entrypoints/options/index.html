@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="manifest.open_in_tab" content="true" />
+    <title>Img Parallax 设置</title>
+  </head>
+  <body>
+    <div class="page">
+      <header class="hero">
+        <img class="logo" src="/icon-128.png" alt="" width="56" height="56" />
+        <div>
+          <p class="eyebrow">IMG PARALLAX</p>
+          <h1>让网页图片动起来</h1>
+          <p class="lede">在图片上显示一个按钮，按需启用基于深度估计的视差效果。所有推理都在本机完成。</p>
+        </div>
+      </header>
+
+      <main>
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>常规</h2>
+              <p>控制按钮何时出现。</p>
+            </div>
+            <label class="switch">
+              <input id="enabled" type="checkbox" />
+              <span class="track" aria-hidden="true"></span>
+              <span class="switch-label">启用扩展</span>
+            </label>
+          </div>
+          <div class="grid">
+            <label class="field">
+              <span>最小图片宽度</span>
+              <input id="min-width" type="number" min="80" max="800" step="10" inputmode="numeric" />
+              <small>小于该尺寸的图片不显示按钮（px）。</small>
+            </label>
+            <label class="field">
+              <span>最小图片高度</span>
+              <input id="min-height" type="number" min="60" max="600" step="10" inputmode="numeric" />
+              <small>与宽度共同过滤图标、头像和装饰图。</small>
+            </label>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>视差效果</h2>
+              <p>调整深度模型的运动幅度和响应速度。</p>
+            </div>
+          </div>
+          <div class="grid">
+            <label class="field">
+              <span>强度 <output id="strength-value" for="strength"></output></span>
+              <input id="strength" type="range" min="0.01" max="0.1" step="0.001" />
+              <small>最大位移占图片高度的比例。</small>
+            </label>
+            <label class="field">
+              <span>平滑 <output id="smoothing-value" for="smoothing"></output></span>
+              <input id="smoothing" type="range" min="0" max="1000" step="10" />
+              <small>数值越大，跟随指针越柔和。</small>
+            </label>
+            <label class="field field-wide">
+              <span>深度模型</span>
+              <select id="model">
+                <option value="fastdepth">FastDepth · 快，5 MB</option>
+                <option value="depth-anything">Depth Anything V2 · 质量更高，19 MB</option>
+              </select>
+              <small>FastDepth 完全离线；Depth Anything 需要支持 shader-f16 的 GPU，缺少时会从 Hugging Face 下载 27 MB 备用模型。</small>
+            </label>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>运行状态</h2>
+              <p id="last-checked">尚未检测</p>
+            </div>
+            <button id="run-diagnostics" class="button secondary" type="button">重新检测</button>
+          </div>
+          <div id="diagnostics-list" class="checks" aria-live="polite"></div>
+          <p class="hint">FastDepth 与 WASM 均打包在扩展内；Depth Anything 的 f16 模型也随扩展打包，缺少 shader-f16 时可能使用远程备用模型。首次启用会初始化 WebGPU 会话，可能需要几秒。</p>
+        </section>
+
+        <section class="card about">
+          <h2>关于</h2>
+          <p>基于 <a href="https://github.com/antfu/img-auto-parallax" target="_blank" rel="noreferrer">antfu/img-auto-parallax</a> 构建。上游与内置模型分别采用 MIT / Apache-2.0 许可。</p>
+          <p class="muted">版本 <span id="version">—</span> · 图片只在本地处理，不会上传。</p>
+        </section>
+      </main>
+
+      <footer>
+        <span id="save-status" class="save-status" role="status" aria-live="polite"></span>
+      </footer>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

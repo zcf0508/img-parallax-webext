@@ -1,0 +1,8 @@
+node_modules/
+.output/
+.wxt/
+coverage/
+public/vendor/
+*.zip
+.DS_Store
+*.log

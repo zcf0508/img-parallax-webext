@@ -1,0 +1,91 @@
+# Img Parallax
+
+一个基于 [WXT](https://wxt.dev/) 的 Chrome MV3 扩展：在网页里足够大的图片上显示一个可点击按钮，按需启用基于深度估计的视差效果。
+
+上游效果来自 [antfu/img-auto-parallax](https://github.com/antfu/img-auto-parallax)：它把普通 `<img>` 换成能估计深度并跟随指针/陀螺仪移动的 Web Component。本扩展负责图片发现、按钮、设置页、WASM/模型诊断和运行时隔离。
+
+## 功能
+
+- 在符合条件的 `<img>` 上显示“视差”按钮，点击启用，再点“关闭”恢复。
+- 支持动态页面：MutationObserver、图片 load、滚动/缩放、SPA DOM 变化都会重新扫描。
+- 只处理达到最小尺寸的图片，过滤图标、头像、装饰图和过小的图片。
+- 单个扩展页 iframe 复用运行时；切换图片时复用已加载的模型会话。
+- 设置页展示真实的 WebGPU、WASM 资源、模型加载和推理运行时状态，并可重新检测。
+- 可调最小图片尺寸、视差强度、平滑时间和深度模型。
+- 所有业务决策（筛选、按钮布局、激活状态机、消息校验、诊断状态）与 DOM/浏览器副作用分离，并有 Vitest 回归测试。
+
+## 为什么用 iframe
+
+内容脚本里的 WebAssembly 编译在部分页面会受到页面 CSP 影响；把上游 Web Component 放进扩展页 iframe，可以：
+
+- 使用扩展页自己的 CSP（包含 `wasm-unsafe-eval`），不受网页 CSP 影响。
+- 由扩展页直接 `fetch` 图片字节，绕过内容脚本的 CORS 限制（需要 `<all_urls>` host permission）。
+- 把 iframe 覆盖在原图上，原图保持布局和无障碍信息，点击仍可穿透到页面。
+- 通过 runtime 消息接收命令，网页无法直接驱动这个特权 iframe；事件方向仍走 `postMessage`，内容脚本校验 `source` 和 `origin`。
+
+## 权限
+
+| 权限 | 用途 |
+| --- | --- |
+| `storage` | 保存设置和最近一次诊断结果 |
+| `<all_urls>` host permission | 注入内容脚本；在扩展页 iframe 中读取任意站点的图片字节；把 iframe 页面作为 web accessible resource 注入 |
+
+扩展不申请 `tabs`、`webRequest`、`cookies` 等额外权限。图片只在本地处理，不上传。
+
+## 运行状态与模型
+
+- 默认模型是 **FastDepth**（约 5 MB，随扩展打包，MIT）。
+- **Depth Anything V2 Small**（约 19 MB，随扩展打包，Apache-2.0）质量更高，但需要 GPU 支持 `shader-f16`。如果 GPU 不支持，上游会回退到 Hugging Face 上的 27 MB 备用模型；设置页会明确提示这一点。若希望完全离线，请保持 FastDepth。
+- ONNX Runtime Web 的 WASM 资源（约 29 MB）随扩展打包；设置页会检查资源是否存在并实际初始化 WebGPU 会话。
+- 扩展包总体约 54 MB，主要是 WASM 和两个模型。
+
+## 开发
+
+要求 Node.js 22+、pnpm 12+。
+
+```bash
+pnpm install      # postinstall 会把 img-auto-parallax-cdn 资源同步到 public/vendor
+pnpm dev          # 启动 WXT 开发模式
+pnpm compile      # tsc --noEmit，严格类型检查
+pnpm test:run     # Vitest（happy-dom）
+pnpm build        # 构建 .output/chrome-mv3
+pnpm zip          # 打包 zip
+```
+
+`public/vendor/img-auto-parallax/` 是构建时从 `node_modules/img-auto-parallax-cdn` 同步的资源，已在 `.gitignore` 中忽略；不要手动编辑。`node scripts/sync-vendor.mjs` 可单独执行同步。
+
+加载扩展：打开 `chrome://extensions`，开启开发者模式，选择“加载已解压的扩展程序”，指向 `.output/chrome-mv3`。打开任意含大图的网页，图片右上角会出现“视差”按钮；点击扩展图标可打开设置页。
+
+## 测试
+
+```bash
+pnpm test:run
+```
+
+测试覆盖：
+
+- 图片筛选边界、按钮定位、激活状态机、设置归一化、消息/iframe 命令校验、诊断 reducer。
+- 内容脚本会话：激活/切换/取消/失败重试、候选移除、设置变化、指针转发、运行时错误。
+- iframe 桥接：初始化、ready/error、超时、取消 dispose、指针归一化、滚动重排。
+- 设置存储（fake browser）、诊断渲染、打包 vendor 资源存在性。
+- 纯函数与 DOM 集成测试分离；不依赖真实 WebGPU、网络或浏览器。
+
+## 已知限制
+
+- 只处理主文档/iframe 中 light DOM 的 `<img>`；Shadow DOM 里的图片不会被扫描。
+- 复杂裁剪、`transform` 或特殊定位的图片，固定定位的 iframe 可能无法完全复刻父级裁剪。
+- 需要登录、防盗链或特殊请求头的图片可能读取失败；失败时保留原图并提示。
+- 同一时间只激活一张图片（复用单个 iframe 和模型会话），避免多份 GPU/WASM 实例。
+- 未在真实 Chrome 中做人工视觉验收；构建、DOM 集成测试和类型检查已通过。首次在 Chrome 中加载时建议按下面的检查项验证。
+
+### 建议的真机检查
+
+1. 打开一张大图，点击“视差”，确认 iframe 加载、按钮变为“关闭”、指针移动有位移。
+2. 在设置页点“重新检测”，确认模型/WASM 来自 `chrome-extension://…/vendor/…`，而不是远程地址（除非选择 Depth Anything 且 GPU 缺少 f16）。
+3. 慢速网络下点击后立即取消，确认没有残留的 `<img-auto-parallax>`、GPU 上下文或持续请求。
+
+## 许可
+
+本项目代码采用 MIT License，见 [LICENSE](./LICENSE)。
+
+上游 `img-auto-parallax` 与 `img-auto-parallax-cdn` 为 MIT；内置模型和 ONNX Runtime 的许可见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) 以及 `public/vendor/img-auto-parallax/` 中的许可证文件。
