@@ -16,10 +16,15 @@
     "compile": "tsc --noEmit",
     "test": "vitest",
     "test:run": "vitest run",
+    "release": "bumpp",
+    "release:patch": "bumpp --release patch",
+    "release:minor": "bumpp --release minor",
+    "release:major": "bumpp --release major",
     "postinstall": "node scripts/sync-vendor.mjs && wxt prepare"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",
+    "bumpp": "^12.3.0",
     "happy-dom": "^21.0.4",
     "img-auto-parallax-cdn": "0.2.0",
     "typescript": "^5.9.3",

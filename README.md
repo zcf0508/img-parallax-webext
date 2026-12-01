@@ -69,6 +69,20 @@ pnpm zip          # 打包 zip
 
 加载扩展：打开 `chrome://extensions`，开启开发者模式，选择“加载已解压的扩展程序”，指向 `.output/chrome-mv3`。打开任意含大图的网页，图片右上角会出现“视差”按钮；点击扩展图标可打开设置页。
 
+## 发布
+
+版本号由 [bumpp](https://github.com/antfu-collective/bumpp) 管理，版本源是 `package.json`；WXT 构建时会把它写入扩展 manifest。
+
+```bash
+pnpm release:patch   # 0.1.0 -> 0.1.1
+pnpm release:minor   # 0.1.0 -> 0.2.0
+pnpm release:major   # 0.1.0 -> 1.0.0
+pnpm release         # 交互式选择版本
+pnpm exec bumpp --release 0.1.1  # 指定精确版本
+```
+
+bumpp 会先运行类型检查和测试，然后更新 `package.json`、提交 `chore: release v<version>`、创建 `v<version>` tag 并推送。推送 tag 后，`.github/workflows/release.yml` 会在 GitHub Actions 中重新执行检查、构建扩展 zip，并通过 `softprops/action-gh-release` 把 `.output/*.zip` 上传到对应的 GitHub Release。
+
 ## 测试
 
 ```bash
