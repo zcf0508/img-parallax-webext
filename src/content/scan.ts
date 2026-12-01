@@ -117,8 +117,12 @@ function findBackgroundLayer(element: HTMLImageElement, view: Window | null): { 
           && rect.right > imageRect.left
           && rect.top < imageRect.bottom
           && rect.bottom > imageRect.top)
+      const imageArea = imageRect.width * imageRect.height
+      const imageAspect = imageRect.width / Math.max(1, imageRect.height)
+      const layerAspect = rect.width / Math.max(1, rect.height)
       const comparableSize = imageRect.width <= 0
-        || (rect.width <= imageRect.width * 2 && rect.height <= imageRect.height * 2)
+        || (rect.width * rect.height <= imageArea * 1.6
+          && Math.abs(layerAspect - imageAspect) <= Math.max(0.25, imageAspect * 0.35))
       if (rect.width > 0 && rect.height > 0 && overlapsImage && comparableSize)
         return { url, rect, node }
     }

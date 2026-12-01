@@ -71,6 +71,8 @@ describe('ContentSession', () => {
   const second = makeCandidate({ id: 'image-2' })
 
   beforeEach(() => {
+    document.body.replaceChildren()
+    vi.restoreAllMocks()
     harness = setup()
   })
 
@@ -91,12 +93,47 @@ describe('ContentSession', () => {
     expect(harness.overlay.lastItems[0]?.button.visible).toBe(false)
   })
 
-  it('keeps loading visible but hides the original button once the modal is active', async () => {
+  it('does not reveal a button when another element covers the image', () => {
+    document.body.append(first.element)
+    const covering = document.createElement('span')
+    document.body.append(covering)
+    harness.session.setCandidates([first])
+    vi.spyOn(document, 'elementFromPoint').mockReturnValue(covering)
+
+    harness.session.pointer(120, 120)
+    expect(harness.overlay.lastItems[0]?.button.visible).toBe(false)
+
+    vi.mocked(document.elementFromPoint).mockReturnValue(first.element)
+    harness.session.pointer(120, 120)
+    expect(harness.overlay.lastItems[0]?.button.visible).toBe(true)
+
+    const overlayHost = document.createElement('div')
+    overlayHost.setAttribute('data-img-parallax-overlay', '')
+    vi.mocked(document.elementFromPoint).mockReturnValue(overlayHost)
+    harness.session.pointer(130, 130)
+    expect(harness.overlay.lastItems[0]?.button.visible).toBe(true)
+
+    const postLink = document.createElement('a')
+    postLink.setAttribute('href', '/hashtag/photo')
+    vi.spyOn(postLink, 'getBoundingClientRect').mockReturnValue(first.rect as DOMRect)
+    vi.mocked(document.elementFromPoint).mockReturnValue(postLink)
+    harness.session.pointer(140, 140)
+    expect(harness.overlay.lastItems[0]?.button.visible).toBe(false)
+
+    const mediaLink = document.createElement('a')
+    mediaLink.setAttribute('href', '/user/status/1/photo/1')
+    vi.spyOn(mediaLink, 'getBoundingClientRect').mockReturnValue(first.rect as DOMRect)
+    vi.mocked(document.elementFromPoint).mockReturnValue(mediaLink)
+    harness.session.pointer(150, 150)
+    expect(harness.overlay.lastItems[0]?.button.visible).toBe(true)
+  })
+
+  it('hides image controls while the loading modal is open', async () => {
     harness.session.setCandidates([first])
     harness.session.toggle('image-1')
 
     expect(harness.overlay.lastItems[0]?.state).toBe('loading')
-    expect(harness.overlay.lastItems[0]?.button.visible).toBe(true)
+    expect(harness.overlay.lastItems[0]?.button.visible).toBe(false)
 
     harness.activator.shows[0]?.resolve()
     await flushPromises()

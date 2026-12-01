@@ -88,6 +88,33 @@ const MODAL_STYLE = /* css */ `
   }
   .close:hover { background: rgba(15, 23, 42, 0.96); }
   .close:focus-visible { outline: 2px solid #67e8f9; outline-offset: 2px; }
+  .loading {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font: 500 13px/1.4 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    pointer-events: none;
+  }
+  .loading-spinner {
+    box-sizing: border-box;
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
+    border: 2px solid rgba(255, 255, 255, 0.28);
+    border-top-color: #67e8f9;
+    border-radius: 50%;
+    animation: modal-spin 0.8s linear infinite;
+  }
+  @keyframes modal-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    .loading-spinner { animation-duration: 2.4s; }
+  }
 `
 
 export function createIframeActivator(
@@ -104,6 +131,7 @@ export function createIframeActivator(
   let host: HTMLElement | null = null
   let frame: HTMLElement | null = null
   let closeButton: HTMLButtonElement | null = null
+  let loadingIndicator: HTMLElement | null = null
   let iframe: HTMLIFrameElement | null = null
   let iframeReady = false
   let pending: PendingActivation | null = null
@@ -126,6 +154,7 @@ export function createIframeActivator(
     host = null
     frame = null
     closeButton = null
+    loadingIndicator = null
     iframe = null
     iframeReady = false
 
@@ -155,6 +184,15 @@ export function createIframeActivator(
     overlay.setAttribute('aria-label', '图片视差预览')
     const card = doc.createElement('div')
     card.className = 'card'
+    const loading = doc.createElement('div')
+    loading.className = 'loading'
+    loading.setAttribute('role', 'status')
+    loading.setAttribute('aria-live', 'polite')
+    const loadingSpinner = doc.createElement('span')
+    loadingSpinner.className = 'loading-spinner'
+    const loadingLabel = doc.createElement('span')
+    loadingLabel.textContent = '正在生成视差…'
+    loading.append(loadingSpinner, loadingLabel)
     const close = doc.createElement('button')
     close.type = 'button'
     close.className = 'close'
@@ -169,7 +207,7 @@ export function createIframeActivator(
       if (event.target === overlay)
         dismiss()
     })
-    card.append(element, close)
+    card.append(element, loading, close)
     overlay.append(card)
     shadow.append(style, overlay)
     root.append(shell)
@@ -177,6 +215,7 @@ export function createIframeActivator(
     host = shell
     frame = card
     closeButton = close
+    loadingIndicator = loading
     iframe = element
     doc.defaultView?.addEventListener('keydown', onKeyDown)
     doc.defaultView?.addEventListener('resize', onResize)
@@ -250,6 +289,8 @@ export function createIframeActivator(
       host.style.display = 'none'
     if (iframe)
       iframe.style.display = 'none'
+    if (loadingIndicator)
+      loadingIndicator.style.display = 'none'
     restoreFocus()
   }
 
@@ -332,7 +373,9 @@ export function createIframeActivator(
         iframe.style.display = 'block'
       if (host)
         host.style.display = 'block'
-      previouslyFocused = doc.activeElement instanceof HTMLElement ? doc.activeElement : null
+      if (loadingIndicator)
+        loadingIndicator.style.display = 'none'
+      previouslyFocused = previouslyFocused ?? (doc.activeElement instanceof HTMLElement ? doc.activeElement : null)
       closeButton?.focus()
       current.resolve()
       return
@@ -407,7 +450,15 @@ export function createIframeActivator(
       hide()
       const token = ++showToken
       const element = ensureIframe()
+      sizeModal(candidate)
+      if (previouslyFocused === null)
+        previouslyFocused = doc.activeElement instanceof HTMLElement ? doc.activeElement : null
       element.style.display = 'block'
+      if (host)
+        host.style.display = 'block'
+      if (loadingIndicator)
+        loadingIndicator.style.display = 'flex'
+      closeButton?.focus()
       lastPointer = null
       const id = String(++sequence)
       let imageUrl: string

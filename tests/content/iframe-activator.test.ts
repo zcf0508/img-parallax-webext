@@ -48,6 +48,13 @@ function getBackdrop(): HTMLElement {
   return backdrop
 }
 
+function getLoading(): HTMLElement {
+  const loading = getHost().shadowRoot?.querySelector<HTMLElement>('.loading')
+  if (!loading)
+    throw new Error('loading indicator not found')
+  return loading
+}
+
 function attachWindow(iframe: HTMLIFrameElement): FakeWindow {
   const fakeWindow: FakeWindow = { marker: 'iframe-window' }
   Object.defineProperty(iframe, 'contentWindow', {
@@ -103,7 +110,7 @@ describe('createIframeActivator', () => {
     vi.useRealTimers()
   })
 
-  it('creates a hidden modal, sends init and shows it on ready without hiding the page image', async () => {
+  it('shows a loading modal immediately, sends init and reveals the runtime on ready', async () => {
     const source = deferred<string>()
     const candidate = makeCandidate()
     const local = makeActivator({ resolveImageUrl: () => source.promise })
@@ -114,8 +121,10 @@ describe('createIframeActivator', () => {
     const host = getHost()
     const fakeWindow = attachWindow(iframe)
     expect(iframe.src).toContain('#instance=test-instance')
-    expect(host.style.display).toBe('none')
+    expect(host.style.display).toBe('block')
     expect(iframe.style.display).toBe('block')
+    expect(getLoading().style.display).toBe('flex')
+    expect(parseInt(getCard().style.width, 10)).toBeGreaterThan(0)
 
     sendMessage(fakeWindow, { type: 'parallax:hello' })
     source.resolve('https://example.com/photo.jpg')
@@ -136,6 +145,7 @@ describe('createIframeActivator', () => {
     sendMessage(fakeWindow, { type: 'parallax:ready', activationId: command.activationId })
     await shown
     expect(host.style.display).toBe('block')
+    expect(getLoading().style.display).toBe('none')
     expect(parseInt(getCard().style.width, 10)).toBeGreaterThan(0)
     expect(parseInt(getCard().style.height, 10)).toBeGreaterThan(0)
     expect(candidate.element.style.opacity).toBe('')

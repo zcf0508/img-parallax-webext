@@ -48,7 +48,7 @@ export function toOverlayItems(
     const placement = placeButton(candidate.rect, viewport)
     // The modal owns all interaction while it is open. Rendering any image
     // button above it would both look stray and steal clicks from the modal.
-    const modalOpen = activation.status === 'active'
+    const modalOpen = activation.status === 'loading' || activation.status === 'active'
     return {
       id: candidate.id,
       rect: candidate.rect,
@@ -223,17 +223,58 @@ export class ContentSession {
 
   #candidateAt(clientX: number, clientY: number): string | null {
     for (const [id, candidate] of this.#candidates) {
-      const { rect } = candidate
-      if (
-        clientX >= rect.left
-        && clientX <= rect.right
-        && clientY >= rect.top
-        && clientY <= rect.bottom
-      ) {
+      if (this.#pointOverCandidate(candidate, clientX, clientY))
         return id
-      }
     }
     return null
+  }
+
+  #pointOverCandidate(candidate: ImageCandidate, clientX: number, clientY: number): boolean {
+    const { rect } = candidate
+    const insideRect = clientX >= rect.left
+      && clientX <= rect.right
+      && clientY >= rect.top
+      && clientY <= rect.bottom
+    if (!insideRect)
+      return false
+
+    const doc = candidate.element.ownerDocument
+    if (!candidate.element.isConnected || typeof doc.elementFromPoint !== 'function')
+      return true
+
+    const hit = doc.elementFromPoint(clientX, clientY)
+    if (!hit)
+      return false
+    // Shadow DOM hit-testing reports our overlay host for its buttons. The
+    // host spans the viewport, so treat it as the image under the pointer.
+    if (hit.hasAttribute('data-img-parallax-overlay'))
+      return true
+
+    const target = candidate.rectSource ?? candidate.element
+    if (hit === target || target.contains(hit) || hit.contains(target))
+      return true
+
+    const hitRect = hit.getBoundingClientRect()
+    const hitInsideCandidate = hitRect.left >= rect.left - 4
+      && hitRect.right <= rect.right + 4
+      && hitRect.top >= rect.top - 4
+      && hitRect.bottom <= rect.bottom + 4
+    if (!hitInsideCandidate)
+      return false
+
+    if (hit.tagName === 'IMG' || hit.tagName === 'PICTURE' || hit.tagName === 'VIDEO')
+      return true
+    if (hit.tagName === 'A') {
+      const href = hit.getAttribute('href') ?? ''
+      const label = hit.getAttribute('aria-label')?.toLowerCase() ?? ''
+      return hit.contains(candidate.element)
+        || candidate.element.contains(hit)
+        || /\/photos?\//.test(href)
+        || label.includes('media')
+    }
+
+    const mediaParent = candidate.element.parentElement
+    return mediaParent !== null && (mediaParent.contains(hit) || hit.contains(mediaParent))
   }
 
   handleRuntimeError(message: string): void {
