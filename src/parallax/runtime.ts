@@ -42,6 +42,9 @@ export class ParallaxRuntime {
   #generation = 0
   #element: ParallaxElementPort | null = null
   #activationId: string | null = null
+  #focusBlur = 0
+  #refocus = false
+  #pointerInside: boolean | null = null
 
   constructor(deps: ParallaxRuntimeDeps) {
     this.#deps = deps
@@ -56,6 +59,9 @@ export class ParallaxRuntime {
     const generation = ++this.#generation
     const activationId = config.activationId
     this.#activationId = activationId
+    this.#focusBlur = config.defocus
+    this.#refocus = config.refocus
+    this.#pointerInside = null
     this.#deps.sink.status(activationId, 'fetching')
 
     let source: string
@@ -93,11 +99,10 @@ export class ParallaxRuntime {
     element.setAttribute('idle', 'none')
     element.setAttribute('strength', String(config.strength))
     element.setAttribute('smoothing', String(config.smoothing))
-    element.setAttribute('defocus', String(config.defocus))
-    if (config.refocus)
-      element.setAttribute('refocus', '')
-    else
-      element.removeAttribute('refocus')
+    // `focus-blur-on="hover"` only reacts to real hover, which a manual `setPointer`
+    // never produces, so keep blur always on and gate it ourselves in setPointer.
+    element.setAttribute('focus-blur-on', 'always')
+    element.setAttribute('focus-blur', String(config.refocus ? 0 : config.defocus))
     element.setAttribute('alt', config.alt)
     this.#deps.factory.append(element)
     this.#element = element
@@ -108,6 +113,13 @@ export class ParallaxRuntime {
     if (activationId !== this.#activationId || !this.#element)
       return
     this.#element.setPointer(x, y)
+    if (!this.#refocus)
+      return
+    const inside = x !== null
+    if (inside === this.#pointerInside)
+      return
+    this.#pointerInside = inside
+    this.#element.setAttribute('focus-blur', String(inside ? this.#focusBlur : 0))
   }
 
   dispose(activationId?: string): void {
@@ -119,6 +131,9 @@ export class ParallaxRuntime {
       this.#element = null
     }
     this.#activationId = null
+    this.#focusBlur = 0
+    this.#refocus = false
+    this.#pointerInside = null
   }
 
   destroy(): void {

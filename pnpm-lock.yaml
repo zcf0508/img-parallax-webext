@@ -119,8 +119,8 @@ importers:
         specifier: ^21.0.4
         version: 21.0.4
       img-auto-parallax-cdn:
-        specifier: 0.2.1
-        version: 0.2.1
+        specifier: 0.3.1
+        version: 0.3.1
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -584,8 +584,8 @@ packages:
   htmlparser2@10.1.0:
     resolution: {integrity: sha512-VTZkM9GWRAtEpveh7MSF6SjjrpNVNNVJfFup7xTY3UpFtm67foy9HDVXneLtFVt4pMz5kZtgNcvCniNFb1hlEQ==}
 
-  img-auto-parallax-cdn@0.2.1:
-    resolution: {integrity: sha512-SzpNe5QAAJwF7MpQG3mRWuBLcKJaE3hYNTGdmm436+tyMzKZZUSXs/qs6Y9eqEcOrho28QOcbePb1JF/rKkXwA==}
+  img-auto-parallax-cdn@0.3.1:
+    resolution: {integrity: sha512-KVVZvb7qxFwPVj9RmDEEMZ7D+r4/fwSFY71Gpng1NAx5r3FxwDdaVz8dG7ySi7l0WP3Ow1aTtxnMCi1z8/tn5A==}
 
   is-docker@2.2.1:
     resolution: {integrity: sha512-F+i2BKsFrH66iaUFc0woD8sLy8getkwTwtOBjvs56Cx4CgJDeKQeqfz8wAYiSb8JOprWhHH5p77PbmYCvvUuXQ==}
@@ -1473,7 +1473,7 @@ snapshots:
       domutils: 3.2.2
       entities: 7.0.1
 
-  img-auto-parallax-cdn@0.2.1: {}
+  img-auto-parallax-cdn@0.3.1: {}
 
   is-docker@2.2.1: {}
 

@@ -40,7 +40,7 @@ describe('runDiagnostics', () => {
     const report = await runDiagnostics(
       deps({ loadRuntime }),
       'fastdepth',
-      'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.1/',
+      'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.3.1/',
       false,
       event => events.push(event),
       time.now,
@@ -53,7 +53,7 @@ describe('runDiagnostics', () => {
     expect(report.runtime.status).toBe('ok')
     expect(report.startedAt).toBe(1000)
     expect(report.finishedAt).toBeGreaterThan(1000)
-    expect(loadRuntime).toHaveBeenCalledWith('fastdepth', 'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.1/', false, expect.any(Function))
+    expect(loadRuntime).toHaveBeenCalledWith('fastdepth', 'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.3.1/', false, expect.any(Function))
     expect(events.some(event => event.type === 'model-progress')).toBe(true)
     expect(events.at(-1)?.type).toBe('finish')
   })
@@ -88,7 +88,7 @@ describe('runDiagnostics', () => {
         loadRuntime,
       }),
       'fastdepth',
-      'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.1/',
+      'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.3.1/',
       false,
       () => {},
       clock().now,
@@ -113,7 +113,7 @@ describe('runDiagnostics', () => {
         loadRuntime,
       }),
       'fastdepth',
-      'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.1/',
+      'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.3.1/',
       false,
       () => {},
       clock().now,
@@ -135,7 +135,7 @@ describe('runDiagnostics', () => {
         }),
       }),
       'depth-anything',
-      'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.1/',
+      'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.3.1/',
       false,
       () => {},
       clock().now,
@@ -154,7 +154,7 @@ describe('runDiagnostics', () => {
         },
       }),
       'fastdepth',
-      'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.1/',
+      'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.3.1/',
       false,
       () => {},
       clock().now,

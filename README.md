@@ -13,7 +13,7 @@
 - 单个扩展页 iframe 复用运行时；切换图片时复用已加载的模型会话。
 - 设置页展示真实的 WebGPU、WASM 资源、模型加载和推理运行时状态，并可重新检测。
 - 可调最小图片尺寸、视差强度、平滑时间、失焦强度和指针离开后的重新对焦。
-- 模型文件可选使用自定义 CDN：默认地址为 jsDelivr 上的 `img-auto-parallax-cdn@0.2.1`，支持一键恢复默认；CDN 失败时自动回退到扩展内置模型。
+- 模型文件可选使用自定义 CDN：默认地址为 jsDelivr 上的 `img-auto-parallax-cdn@0.3.1`，支持一键恢复默认；CDN 失败时自动回退到扩展内置模型。
 - 所有业务决策（筛选、遮挡判断、按钮布局、激活状态机、消息校验、诊断状态）与 DOM/浏览器副作用分离，并有 Vitest 回归测试。
 
 ## 为什么用 iframe
@@ -46,7 +46,7 @@
 设置页的“模型 CDN”默认关闭，此时使用扩展内置模型。开启后可以填写一个自定义根地址，扩展会按 `<根地址>/models/fastdepth-320x256.onnx` 或 `<根地址>/models/depth-anything-v2-small-q4f16.onnx` 加载模型。默认根地址是：
 
 ```text
-https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.1/
+https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.3.1/
 ```
 
 “恢复默认”会把地址重置为上面的值。自定义地址必须是 HTTPS；为了本地调试，`localhost`、`127.0.0.1` 和 `[::1]` 允许 HTTP。CDN 加载失败（离线、404、CORS 或缺少 `shader-f16`）时会自动回退到内置模型，设置页的检测结果会说明是否发生了回退。
@@ -69,6 +69,8 @@ CDN 仅承载模型数据。运行时 JavaScript 和 ONNX Runtime WASM 始终随
 | `resolution` | `518` | 深度模型输入长边，越高越清晰也越慢 |
 
 其中 `strength`、`smoothing`、`defocus` 和 `refocus` 可在设置页调整；`focus-depth`、`resolution` 等保留上游默认值。若只想保留位移、不想要景深，把“失焦强度”调到 0 即可。
+
+上游 0.3 起把 `defocus` / `refocus` 改名为 `focus-blur` / `focus-blur-on`，并且 `focus-blur-on="hover"` 只响应真实悬停，不响应本扩展使用的 `setPointer`。因此扩展在渲染层使用 `focus-blur-on="always"`，由 iframe 运行时根据指针进入/离开切换 `focus-blur`，以保留“指针离开后整张图片恢复清晰”的行为。
 
 ## 开发
 

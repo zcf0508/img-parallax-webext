@@ -79,7 +79,7 @@ function config(overrides: Partial<ParallaxInitMessage> = {}): ParallaxInitMessa
     defocus: 0.4,
     refocus: true,
     model: 'fastdepth',
-    cdnBaseUrl: 'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.2.1/',
+    cdnBaseUrl: 'https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn@0.3.1/',
     useCdn: false,
     ...overrides,
   }
@@ -111,8 +111,10 @@ describe('ParallaxRuntime', () => {
     expect(element?.attributes.has('model')).toBe(false)
     expect(element?.attributes.get('strength')).toBe('0.035')
     expect(element?.attributes.get('smoothing')).toBe('150')
-    expect(element?.attributes.get('defocus')).toBe('0.4')
-    expect(element?.attributes.has('refocus')).toBe(true)
+    expect(element?.attributes.get('focus-blur-on')).toBe('always')
+    expect(element?.attributes.get('focus-blur')).toBe('0')
+    expect(element?.attributes.has('defocus')).toBe(false)
+    expect(element?.attributes.has('refocus')).toBe(false)
     expect(element?.attributes.get('alt')).toBe('A photo')
     expect(element?.attributes.get('src')).toBe('blob:test')
     expect(element?.style).toEqual({
@@ -140,6 +142,36 @@ describe('ParallaxRuntime', () => {
     harness.runtime.setPointer('a', 0.5, -0.5)
     harness.runtime.setPointer('b', 1, 1)
     expect(element?.pointerCalls).toEqual([{ x: 0.5, y: -0.5 }])
+  })
+
+  it('gates focus blur on the pointer when refocus is enabled', async () => {
+    const harness = setup()
+    await harness.runtime.init(config({ defocus: 0.4, refocus: true }))
+    const element = harness.factory.created[0]
+    expect(element?.attributes.get('focus-blur')).toBe('0')
+
+    harness.runtime.setPointer('a', 0.5, -0.5)
+    expect(element?.attributes.get('focus-blur')).toBe('0.4')
+
+    harness.runtime.setPointer('a', 0.25, 0.25)
+    expect(element?.attributes.get('focus-blur')).toBe('0.4')
+
+    harness.runtime.setPointer('a', null)
+    expect(element?.attributes.get('focus-blur')).toBe('0')
+
+    harness.runtime.setPointer('b', 0.5, 0.5)
+    expect(element?.attributes.get('focus-blur')).toBe('0')
+  })
+
+  it('keeps focus blur on when refocus is disabled', async () => {
+    const harness = setup()
+    await harness.runtime.init(config({ defocus: 0.4, refocus: false }))
+    const element = harness.factory.created[0]
+    expect(element?.attributes.get('focus-blur')).toBe('0.4')
+
+    harness.runtime.setPointer('a', 0.5, -0.5)
+    harness.runtime.setPointer('a', null)
+    expect(element?.attributes.get('focus-blur')).toBe('0.4')
   })
 
   it('reports image load errors', async () => {
